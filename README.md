@@ -33,6 +33,10 @@ Built with Kotlin, Jetpack Compose, Room, Media3 (ExoPlayer) and the Gemini REST
   only the title comes from AI. Pick a style when creating a book or later
   from the Studio header.
 
+**Long chapters**
+- TTS models accept at most 8192 input tokens, so a long chapter is narrated
+  in sentence-sized pieces and the audio is joined into one WAV.
+
 **Languages**
 - The app UI ships in **English and हिंदी** and can be switched in Settings.
 - Book content language and region are separate settings fed to the model.
@@ -46,8 +50,11 @@ Built with Kotlin, Jetpack Compose, Room, Media3 (ExoPlayer) and the Gemini REST
 The key is stored only on your device (DataStore).
 
 Default models:
-- Text: `gemini-2.5-flash`
-- Audio (TTS): `gemini-2.5-flash-preview-tts`
+- Text: `gemini-3.8-flash`
+- Audio (TTS): `gemini-3.8-flash-tts`
+
+Both can be changed in Settings. `gemini-3.8-flash-lite-tts` is a faster,
+cheaper alternative for the audio model if you want quicker generation.
 
 ## Build
 

@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 
@@ -266,38 +267,79 @@ class BookRepository(
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             require(settings.apiKey.isNotBlank()) { "MISSING_API_KEY" }
+            require(text.isNotBlank()) { "There is no text to narrate" }
 
-            val response = service.generateContent(
-                model = settings.audioModel,
-                apiKey = settings.apiKey,
-                body = GenerateRequest(
-                    contents = listOf(GContent(parts = listOf(GPart(text = text)))),
-                    generationConfig = GenerationConfig(
-                        responseModalities = listOf("AUDIO"),
-                        speechConfig = SpeechConfig(
-                            voiceConfig = VoiceConfig(
-                                prebuiltVoiceConfig = PrebuiltVoiceConfig(
-                                    voiceName = voiceName ?: "Kore",
+            val voice = voiceName ?: "Kore"
+            val pieces = splitForSpeech(text)
+            val pcm = ByteArrayOutputStream()
+            var sampleRate = 24_000
+
+            pieces.forEach { piece ->
+                val response = service.generateContent(
+                    model = settings.audioModel,
+                    apiKey = settings.apiKey,
+                    body = GenerateRequest(
+                        contents = listOf(GContent(parts = listOf(GPart(text = piece)))),
+                        generationConfig = GenerationConfig(
+                            responseModalities = listOf("AUDIO"),
+                            speechConfig = SpeechConfig(
+                                voiceConfig = VoiceConfig(
+                                    prebuiltVoiceConfig = PrebuiltVoiceConfig(voiceName = voice),
                                 ),
                             ),
                         ),
                     ),
-                ),
-            )
-
-            val part = response.candidates?.firstOrNull()?.content?.parts
-                ?.firstOrNull { it.inlineData != null }
-                ?: error("No audio returned by Gemini")
-
-            val inline = part.inlineData!!
-            val pcm = Base64.decode(inline.data, Base64.DEFAULT)
-            val rate = WavWriter.sampleRateFromMime(inline.mimeType)
+                )
+                val inline = response.candidates?.firstOrNull()?.content?.parts
+                    ?.firstNotNullOfOrNull { it.inlineData }
+                    ?: error("No audio returned by Gemini")
+                sampleRate = WavWriter.sampleRateFromMime(inline.mimeType)
+                pcm.write(Base64.decode(inline.data, Base64.DEFAULT))
+            }
 
             val dir = File(context.filesDir, "audio").apply { mkdirs() }
             val file = File(dir, "chapter_${UUID.randomUUID()}.wav")
-            WavWriter.writePcmAsWav(file, pcm, rate)
+            WavWriter.writePcmAsWav(file, pcm.toByteArray(), sampleRate)
             file.absolutePath
         }
+    }
+
+    /**
+     * TTS models accept at most 8192 input tokens, so a long chapter is
+     * narrated in sentence-sized pieces and the returned audio is joined
+     * into a single WAV.
+     */
+    private fun splitForSpeech(text: String, maxChars: Int = 2_800): List<String> {
+        val normalized = text.replace("\r\n", "\n").trim()
+        if (normalized.isEmpty()) return emptyList()
+        if (normalized.length <= maxChars) return listOf(normalized)
+
+        val chunks = mutableListOf<String>()
+        val current = StringBuilder()
+
+        fun flush() {
+            if (current.isNotBlank()) chunks += current.toString().trim()
+            current.setLength(0)
+        }
+
+        normalized.split(Regex("(?<=[.!?।])\\s+")).forEach { sentence ->
+            when {
+                sentence.length > maxChars -> {
+                    flush()
+                    sentence.chunked(maxChars).forEach { piece -> chunks += piece.trim() }
+                }
+                current.length + sentence.length + 1 > maxChars -> {
+                    flush()
+                    current.append(sentence)
+                }
+                else -> {
+                    if (current.isNotEmpty()) current.append(' ')
+                    current.append(sentence)
+                }
+            }
+        }
+        flush()
+        return chunks.filter { it.isNotBlank() }
     }
 
     suspend fun generateTitle(settings: AppSettings, prompt: String): Result<String> =

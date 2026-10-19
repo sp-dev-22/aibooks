@@ -16,6 +16,13 @@ private val Context.settingsStore by preferencesDataStore(name = "aibooks_settin
 
 class SettingsRepository(private val context: Context) {
 
+    private companion object {
+        val LEGACY_MODELS = mapOf(
+            "gemini-2.5-flash" to "gemini-3.8-flash",
+            "gemini-2.5-flash-preview-tts" to "gemini-3.8-flash-tts",
+        )
+    }
+
     private object Keys {
         val apiKey = stringPreferencesKey("api_key")
         val textModel = stringPreferencesKey("text_model")
@@ -48,12 +55,22 @@ class SettingsRepository(private val context: Context) {
         context.settingsStore.edit { block(it) }
     }
 
+    /**
+     * A value written by an older build is upgraded to its current
+     * replacement, so installing this version does not leave the app
+     * pointing at a retired model name.
+     */
+    private fun migrateModel(stored: String?, fallback: String): String {
+        if (stored.isNullOrBlank()) return fallback
+        return LEGACY_MODELS[stored] ?: stored
+    }
+
     private fun Preferences.toSettings(): AppSettings {
         val defaults = AppSettings()
         return AppSettings(
             apiKey = this[Keys.apiKey] ?: defaults.apiKey,
-            textModel = this[Keys.textModel] ?: defaults.textModel,
-            audioModel = this[Keys.audioModel] ?: defaults.audioModel,
+            textModel = migrateModel(this[Keys.textModel], defaults.textModel),
+            audioModel = migrateModel(this[Keys.audioModel], defaults.audioModel),
             systemPrompt = this[Keys.systemPrompt] ?: defaults.systemPrompt,
             contentLanguage = this[Keys.contentLanguage] ?: defaults.contentLanguage,
             region = this[Keys.region] ?: defaults.region,
