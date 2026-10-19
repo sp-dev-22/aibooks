@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 fun HomeScreen(
     container: AppContainer,
     onOpenBook: (Long) -> Unit,
+    onOpenChat: (Long) -> Unit,
     onNewBook: (Long) -> Unit,
 ) {
     val books by container.books.observeStudioBooks().collectAsState(initial = emptyList())
@@ -90,7 +91,8 @@ fun HomeScreen(
             container = container,
             book = book,
             onDismiss = { selected = null },
-            onOpen = { onOpenBook(book.id) },
+            onOpenBook = { onOpenBook(book.id) },
+            onOpenChat = { onOpenChat(book.id) },
         )
     }
 }

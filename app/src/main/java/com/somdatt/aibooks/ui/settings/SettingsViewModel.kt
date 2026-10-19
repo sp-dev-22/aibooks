@@ -123,24 +123,28 @@ class SettingsViewModel(
         }
     }
 
-    /** Stores the current form back into an existing preset. */
-    fun updatePreset(id: Long) {
-        val form = _form.value ?: return
+    /** Replaces every field of an existing preset. */
+    fun updatePreset(
+        id: Long,
+        title: String,
+        apiKey: String,
+        textModel: String,
+        systemPrompt: String,
+        contentLanguage: String,
+        region: String,
+    ) {
         viewModelScope.launch {
-            presetRepo.overwrite(
+            presetRepo.update(
                 id = id,
-                apiKey = form.apiKey.trim(),
-                textModel = form.textModel.trim(),
-                systemPrompt = form.systemPrompt,
-                contentLanguage = form.contentLanguage.trim(),
-                region = form.region.trim(),
+                title = title,
+                apiKey = apiKey.trim(),
+                textModel = textModel.trim(),
+                systemPrompt = systemPrompt,
+                contentLanguage = contentLanguage.trim(),
+                region = region.trim(),
             )
             _toast.value = TOAST_PRESET_SAVED
         }
-    }
-
-    fun renamePreset(id: Long, title: String) {
-        viewModelScope.launch { presetRepo.rename(id, title) }
     }
 
     fun deletePreset(id: Long) {

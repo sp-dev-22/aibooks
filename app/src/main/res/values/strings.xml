@@ -13,7 +13,6 @@
     <string name="empty_library">Nothing saved yet.\nBooks you save appear here.</string>
 
     <string name="action_new_book">New Book</string>
-    <string name="action_open">Open</string>
     <string name="action_save">Save</string>
     <string name="action_save_chapter">Save to book</string>
     <string name="action_delete">Delete</string>
@@ -23,11 +22,9 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_done">Done</string>
     <string name="action_attach_book">Attach book</string>
-    <string name="action_remove">Remove</string>
 
     <string name="studio_input_hint">Describe the book or the next chapter…</string>
     <string name="studio_attach_title">Attach an existing book</string>
-    <string name="studio_attach_hint">Continue an existing book by attaching it to the chat.</string>
     <string name="studio_no_books_to_attach">You have no saved books yet.</string>
     <string name="studio_generating">Writing…</string>
     <string name="studio_empty_chat">Ask Gemini for a book idea, an outline, or a full chapter.\nYou can attach a saved book to write its next chapter.</string>
@@ -36,20 +33,16 @@
     <string name="studio_you">You</string>
     <string name="studio_ai">Gemini</string>
     <string name="studio_failed_call">Failed API call</string>
+    <string name="studio_menu">More options</string>
+    <string name="studio_clear_chat">Clear chat</string>
+    <string name="chat_delete_message">Delete message</string>
     <string name="studio_saved_badge">Saved</string>
 
     <string name="book_actions_open">Open book</string>
-    <string name="book_actions_chat">Chat history</string>
+    <string name="book_actions_chat">Open chat</string>
     <string name="book_actions_delete">Delete book</string>
 
-    <string name="chat_history_title">Chat history</string>
-    <string name="chat_history_empty">No messages for this book yet.</string>
-    <string name="chat_history_clear_all">Clear all</string>
     <string name="chat_history_clear_confirm">Delete every message and the unsent draft for this book?</string>
-    <string name="chat_history_draft">Unsent draft</string>
-    <string name="chat_history_failed">Failed call</string>
-    <string name="chat_history_unsaved">Not saved</string>
-    <string name="chat_history_saved">Saved chapter</string>
     <string name="chat_history_summary">%1$d messages · %2$d failed · %3$d unsaved</string>
 
     <string name="settings_presets">Presets</string>
@@ -57,9 +50,8 @@
     <string name="settings_preset_empty">No presets yet. Fill in your API key and models, then save them as a preset you can switch back to.</string>
     <string name="settings_preset_title_hint">Preset title</string>
     <string name="settings_preset_apply">Apply preset</string>
-    <string name="settings_preset_update">Update preset from current settings</string>
-    <string name="settings_preset_rename">Rename preset</string>
     <string name="settings_preset_delete">Delete preset</string>
+    <string name="settings_preset_edit">Edit preset</string>
     <string name="settings_preset_delete_confirm">Delete the preset “%1$s”?</string>
     <string name="settings_preset_saved">Preset saved</string>
     <string name="settings_preset_applied">Preset applied</string>
@@ -86,7 +78,6 @@
     <string name="settings_tts_voice_help">Leave empty to use the built-in text-to-speech voice.</string>
 
     <string name="reader_font_size">Font size</string>
-    <string name="reader_theme">Background</string>
     <string name="reader_theme_plain">Plain colours</string>
     <string name="reader_theme_covers">Book cover designs</string>
     <string name="reader_theme_covers_hint">Reuse any cover design as your page background.</string>
@@ -97,18 +88,16 @@
     <string name="reader_preview_mode">Preview</string>
     <string name="reader_saved_toast">Saved</string>
     <string name="reader_chapters">Chapters</string>
+    <string name="reader_page_of">Page %1$d of %2$d</string>
+    <string name="tts_notification_text">Reading aloud · page %1$d of %2$d</string>
 
     <string name="cover_style">Cover style</string>
     <string name="cover_pick">Pick a cover for this book</string>
 
-    <string name="source_ai">AI</string>
-    <string name="source_user">Saved</string>
     <string name="delete_confirm_title">Delete this book?</string>
     <string name="delete_confirm_msg">This removes the book, its chapters and its whole chat history from this device.</string>
-    <string name="new_book_title">Title your book</string>
     <string name="new_book_hint">Book title</string>
     <string name="new_book_start">Start writing</string>
     <string name="error_no_api_key">Add your Gemini API key in Settings first.</string>
     <string name="error_generic">Something went wrong: %1$s</string>
-    <string name="permission_notifications">Allow notifications so read-aloud keeps working in the background.</string>
 </resources>

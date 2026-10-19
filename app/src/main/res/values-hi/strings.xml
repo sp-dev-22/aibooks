@@ -13,7 +13,6 @@
     <string name="empty_library">अभी कुछ सेव नहीं है।\nआपकी सेव की गई किताबें यहाँ दिखेंगी।</string>
 
     <string name="action_new_book">नई किताब</string>
-    <string name="action_open">खोलें</string>
     <string name="action_save">सेव</string>
     <string name="action_save_chapter">किताब में सेव करें</string>
     <string name="action_delete">हटाएँ</string>
@@ -23,11 +22,9 @@
     <string name="action_cancel">रद्द करें</string>
     <string name="action_done">हो गया</string>
     <string name="action_attach_book">किताब अटैच करें</string>
-    <string name="action_remove">हटाएँ</string>
 
     <string name="studio_input_hint">जिस किताब या अगले चैप्टर के बारे में लिखना है, बताइए…</string>
     <string name="studio_attach_title">मौजूदा किताब अटैच करें</string>
-    <string name="studio_attach_hint">किसी किताब को चैट में अटैच करके उसका अगला चैप्टर लिखें।</string>
     <string name="studio_no_books_to_attach">अभी कोई सेव की गई किताब नहीं है।</string>
     <string name="studio_generating">लिखा जा रहा है…</string>
     <string name="studio_empty_chat">Gemini से किताब का आइडिया, रूपरेखा या पूरा चैप्टर माँगिए।\nअगला चैप्टर लिखने के लिए कोई सेव की गई किताब अटैच कर सकते हैं।</string>
@@ -36,20 +33,16 @@
     <string name="studio_you">आप</string>
     <string name="studio_ai">Gemini</string>
     <string name="studio_failed_call">फ़ेल हुई API कॉल</string>
+    <string name="studio_menu">और विकल्प</string>
+    <string name="studio_clear_chat">चैट साफ़ करें</string>
+    <string name="chat_delete_message">मैसेज हटाएँ</string>
     <string name="studio_saved_badge">सेव</string>
 
     <string name="book_actions_open">किताब खोलें</string>
-    <string name="book_actions_chat">चैट हिस्ट्री</string>
+    <string name="book_actions_chat">चैट खोलें</string>
     <string name="book_actions_delete">किताब हटाएँ</string>
 
-    <string name="chat_history_title">चैट हिस्ट्री</string>
-    <string name="chat_history_empty">इस किताब में अभी कोई मैसेज नहीं है।</string>
-    <string name="chat_history_clear_all">सब साफ़ करें</string>
     <string name="chat_history_clear_confirm">इस किताब के सारे मैसेज और बिना भेजा ड्राफ़्ट हटाएँ?</string>
-    <string name="chat_history_draft">बिना भेजा ड्राफ़्ट</string>
-    <string name="chat_history_failed">फ़ेल कॉल</string>
-    <string name="chat_history_unsaved">सेव नहीं</string>
-    <string name="chat_history_saved">सेव किया चैप्टर</string>
     <string name="chat_history_summary">%1$d मैसेज · %2$d फ़ेल · %3$d सेव नहीं</string>
 
     <string name="settings_presets">प्रीसेट</string>
@@ -57,9 +50,8 @@
     <string name="settings_preset_empty">अभी कोई प्रीसेट नहीं है। API key और मॉडल भरें, फिर उन्हें एक प्रीसेट के रूप में सेव करें जिस पर आप बाद में लौट सकें।</string>
     <string name="settings_preset_title_hint">प्रीसेट का नाम</string>
     <string name="settings_preset_apply">प्रीसेट लागू करें</string>
-    <string name="settings_preset_update">मौजूदा सेटिंग से प्रीसेट अपडेट करें</string>
-    <string name="settings_preset_rename">प्रीसेट का नाम बदलें</string>
     <string name="settings_preset_delete">प्रीसेट हटाएँ</string>
+    <string name="settings_preset_edit">प्रीसेट एडिट करें</string>
     <string name="settings_preset_delete_confirm">“%1$s” प्रीसेट हटाएँ?</string>
     <string name="settings_preset_saved">प्रीसेट सेव हो गया</string>
     <string name="settings_preset_applied">प्रीसेट लागू हो गया</string>
@@ -86,7 +78,6 @@
     <string name="settings_tts_voice_help">खाली छोड़ें तो डिवाइस की अपनी टेक्स्ट-टू-स्पीच आवाज़ चलेगी।</string>
 
     <string name="reader_font_size">फ़ॉन्ट साइज़</string>
-    <string name="reader_theme">बैकग्राउंड</string>
     <string name="reader_theme_plain">सादे रंग</string>
     <string name="reader_theme_covers">कवर डिज़ाइन</string>
     <string name="reader_theme_covers_hint">किसी भी कवर डिज़ाइन को अपने पेज का बैकग्राउंड बनाएँ।</string>
@@ -97,18 +88,16 @@
     <string name="reader_preview_mode">प्रीव्यू</string>
     <string name="reader_saved_toast">सेव</string>
     <string name="reader_chapters">चैप्टर</string>
+    <string name="reader_page_of">पेज %1$d / %2$d</string>
+    <string name="tts_notification_text">पढ़कर सुनाया जा रहा है · पेज %1$d / %2$d</string>
 
     <string name="cover_style">कवर स्टाइल</string>
     <string name="cover_pick">इस किताब के लिए कवर चुनें</string>
 
-    <string name="source_ai">AI</string>
-    <string name="source_user">सेव</string>
     <string name="delete_confirm_title">यह किताब हटाएँ?</string>
     <string name="delete_confirm_msg">इससे किताब, उसके चैप्टर और पूरी चैट हिस्ट्री इस डिवाइस से हट जाएँगे।</string>
-    <string name="new_book_title">किताब का शीर्षक</string>
     <string name="new_book_hint">किताब का शीर्षक</string>
     <string name="new_book_start">लिखना शुरू करें</string>
     <string name="error_no_api_key">पहले सेटिंग्स में अपनी Gemini API की डालें।</string>
     <string name="error_generic">कुछ गड़बड़ हुई: %1$s</string>
-    <string name="permission_notifications">बैकग्राउंड में पढ़कर सुनाना चलता रहे, इसके लिए नोटिफ़िकेशन की अनुमति दें।</string>
 </resources>

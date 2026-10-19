@@ -34,7 +34,6 @@ class SettingsRepository(private val context: Context) {
         val fontSize = floatPreferencesKey("font_size")
         val readerTheme = intPreferencesKey("reader_theme")
         val ttsVoice = stringPreferencesKey("tts_voice")
-        val speechSpeed = floatPreferencesKey("speech_speed")
     }
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map { it.toSettings() }
@@ -48,7 +47,6 @@ class SettingsRepository(private val context: Context) {
     suspend fun setFontSize(value: Float) = edit { it[Keys.fontSize] = value }
     suspend fun setReaderTheme(value: Int) = edit { it[Keys.readerTheme] = value }
     suspend fun setTtsVoice(value: String) = edit { it[Keys.ttsVoice] = value }
-    suspend fun setSpeechSpeed(value: Float) = edit { it[Keys.speechSpeed] = value }
 
     /** Writes every field a preset covers, in one go. */
     suspend fun applyPreset(preset: Preset) = edit {
@@ -80,7 +78,6 @@ class SettingsRepository(private val context: Context) {
             fontSize = this[Keys.fontSize] ?: defaults.fontSize,
             readerTheme = this[Keys.readerTheme] ?: defaults.readerTheme,
             ttsVoice = this[Keys.ttsVoice] ?: defaults.ttsVoice,
-            speechSpeed = this[Keys.speechSpeed] ?: defaults.speechSpeed,
         )
     }
 }

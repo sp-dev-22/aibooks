@@ -36,13 +36,10 @@ class PresetRepository(db: AppDatabase) {
         ),
     )
 
-    suspend fun rename(id: Long, title: String) {
-        val preset = dao.byId(id) ?: return
-        dao.update(preset.copy(title = title))
-    }
-
-    suspend fun overwrite(
+    /** Replaces every editable field of a preset in one go. */
+    suspend fun update(
         id: Long,
+        title: String,
         apiKey: String,
         textModel: String,
         systemPrompt: String,
@@ -52,6 +49,7 @@ class PresetRepository(db: AppDatabase) {
         val preset = dao.byId(id) ?: return
         dao.update(
             preset.copy(
+                title = title.ifBlank { "Preset" },
                 apiKey = apiKey,
                 textModel = textModel,
                 systemPrompt = systemPrompt,

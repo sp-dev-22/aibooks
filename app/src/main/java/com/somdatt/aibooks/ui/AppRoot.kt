@@ -77,6 +77,7 @@ fun AppRoot(container: AppContainer) {
                 HomeScreen(
                     container = container,
                     onOpenBook = { navController.navigate(Routes.reader(it)) },
+                    onOpenChat = { navController.navigate(Routes.studio(it)) },
                     onNewBook = { navController.navigate(Routes.studio(it)) },
                 )
             }
@@ -84,6 +85,7 @@ fun AppRoot(container: AppContainer) {
                 LibraryScreen(
                     container = container,
                     onOpenBook = { navController.navigate(Routes.reader(it)) },
+                    onOpenChat = { navController.navigate(Routes.studio(it)) },
                 )
             }
             composable(Routes.SETTINGS) {

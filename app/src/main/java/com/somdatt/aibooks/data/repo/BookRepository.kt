@@ -263,34 +263,6 @@ class BookRepository(private val db: AppDatabase) {
             text
         }
     }
-
-    suspend fun generateTitle(settings: AppSettings, prompt: String): Result<String> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                require(settings.apiKey.isNotBlank()) { "MISSING_API_KEY" }
-                val response = service.generateContent(
-                    model = settings.textModel,
-                    apiKey = settings.apiKey,
-                    body = GenerateRequest(
-                        contents = listOf(
-                            GContent(
-                                parts = listOf(
-                                    GPart(
-                                        text = "Give one short, catchy book title (max 6 words) " +
-                                            "for this idea. Reply with the title only, no quotes: $prompt",
-                                    ),
-                                ),
-                            ),
-                        ),
-                        generationConfig = GenerationConfig(temperature = 1.0f, maxOutputTokens = 40),
-                    ),
-                )
-                response.candidates?.firstOrNull()?.content?.parts
-                    ?.mapNotNull { it.text }?.joinToString("")?.trim()
-                    ?.takeIf { it.isNotBlank() }
-                    ?: error("Empty response from Gemini")
-            }
-        }
 }
 
 private fun BookEntity.toModel() = Book(

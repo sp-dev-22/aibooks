@@ -10,7 +10,6 @@ data class AppSettings(
     val fontSize: Float = 18f,
     val readerTheme: Int = 0,
     val ttsVoice: String = "",
-    val speechSpeed: Float = 1.0f,
 ) {
     companion object {
         const val DEFAULT_SYSTEM_PROMPT =

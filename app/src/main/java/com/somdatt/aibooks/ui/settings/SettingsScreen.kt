@@ -1,7 +1,6 @@
 package com.somdatt.aibooks.ui.settings
 
 import android.widget.Toast
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -68,7 +67,7 @@ fun SettingsScreen(container: AppContainer) {
     val context = LocalContext.current
 
     var showSavePreset by remember { mutableStateOf(false) }
-    var renameTarget by remember { mutableStateOf<Preset?>(null) }
+    var editTarget by remember { mutableStateOf<Preset?>(null) }
     var deleteTarget by remember { mutableStateOf<Preset?>(null) }
 
     LaunchedEffect(toast) {
@@ -100,7 +99,6 @@ fun SettingsScreen(container: AppContainer) {
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // ------------------------------------------------------- presets
             SectionLabel(stringResource(R.string.settings_presets))
 
             if (presets.isEmpty()) {
@@ -114,8 +112,7 @@ fun SettingsScreen(container: AppContainer) {
                     PresetRow(
                         preset = preset,
                         onApply = { vm.applyPreset(preset) },
-                        onUpdate = { vm.updatePreset(preset.id) },
-                        onRename = { renameTarget = preset },
+                        onEdit = { editTarget = preset },
                         onDelete = { deleteTarget = preset },
                     )
                 }
@@ -132,7 +129,6 @@ fun SettingsScreen(container: AppContainer) {
                 )
             }
 
-            // ----------------------------------------------------------- api
             SectionLabel(stringResource(R.string.settings_api_section))
 
             OutlinedTextField(
@@ -154,7 +150,6 @@ fun SettingsScreen(container: AppContainer) {
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            // ------------------------------------------------------- content
             SectionLabel(stringResource(R.string.settings_content_section))
 
             OutlinedTextField(
@@ -182,7 +177,6 @@ fun SettingsScreen(container: AppContainer) {
                 )
             }
 
-            // ----------------------------------------------------------- app
             SectionLabel(stringResource(R.string.settings_app_section))
 
             Text(
@@ -208,7 +202,6 @@ fun SettingsScreen(container: AppContainer) {
                 )
             }
 
-            // -------------------------------------------------------- reader
             SectionLabel(stringResource(R.string.settings_reader_section))
 
             Text(
@@ -244,9 +237,8 @@ fun SettingsScreen(container: AppContainer) {
     }
 
     if (showSavePreset) {
-        TitleDialog(
-            titleRes = R.string.settings_preset_new,
-            initial = "",
+        // Creating a preset just needs a name: the values come from the form.
+        PresetTitleDialog(
             onDismiss = { showSavePreset = false },
             onConfirm = { title ->
                 vm.savePreset(title)
@@ -255,14 +247,18 @@ fun SettingsScreen(container: AppContainer) {
         )
     }
 
-    renameTarget?.let { preset ->
-        TitleDialog(
-            titleRes = R.string.settings_preset_rename,
-            initial = preset.title,
-            onDismiss = { renameTarget = null },
-            onConfirm = { title ->
-                vm.renamePreset(preset.id, title)
-                renameTarget = null
+    editTarget?.let { preset ->
+        PresetEditDialog(
+            initialTitle = preset.title,
+            initialApiKey = preset.apiKey,
+            initialModel = preset.textModel,
+            initialPrompt = preset.systemPrompt,
+            initialLanguage = preset.contentLanguage,
+            initialRegion = preset.region,
+            onDismiss = { editTarget = null },
+            onConfirm = { title, key, model, prompt, language, region ->
+                vm.updatePreset(preset.id, title, key, model, prompt, language, region)
+                editTarget = null
             },
         )
     }
@@ -291,8 +287,7 @@ fun SettingsScreen(container: AppContainer) {
 private fun PresetRow(
     preset: Preset,
     onApply: () -> Unit,
-    onUpdate: () -> Unit,
-    onRename: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Surface(
@@ -334,17 +329,10 @@ private fun PresetRow(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            IconButton(onClick = onUpdate) {
-                Icon(
-                    Icons.Filled.Refresh,
-                    contentDescription = stringResource(R.string.settings_preset_update),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            IconButton(onClick = onRename) {
+            IconButton(onClick = onEdit) {
                 Icon(
                     Icons.Filled.Edit,
-                    contentDescription = stringResource(R.string.settings_preset_rename),
+                    contentDescription = stringResource(R.string.settings_preset_edit),
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -360,29 +348,121 @@ private fun PresetRow(
 }
 
 @Composable
-private fun TitleDialog(
-    titleRes: Int,
-    initial: String,
+private fun PresetTitleDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
-    var text by remember { mutableStateOf(initial) }
+    var title by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(titleRes)) },
+        title = { Text(stringResource(R.string.settings_preset_new)) },
         text = {
             OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
+                value = title,
+                onValueChange = { title = it },
                 label = { Text(stringResource(R.string.settings_preset_title_hint)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(text.ifBlank { "Preset" }) }) {
+            TextButton(onClick = { onConfirm(title.ifBlank { "Preset" }) }) {
                 Text(stringResource(R.string.action_save))
             }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
+}
+
+/** Edits every field of a preset, not just its name. */
+@Composable
+private fun PresetEditDialog(
+    initialTitle: String,
+    initialApiKey: String,
+    initialModel: String,
+    initialPrompt: String,
+    initialLanguage: String,
+    initialRegion: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String, String, String, String, String, String) -> Unit,
+) {
+    var title by remember { mutableStateOf(initialTitle) }
+    var apiKey by remember { mutableStateOf(initialApiKey) }
+    var model by remember { mutableStateOf(initialModel) }
+    var prompt by remember { mutableStateOf(initialPrompt) }
+    var language by remember { mutableStateOf(initialLanguage) }
+    var region by remember { mutableStateOf(initialRegion) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_preset_edit)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(stringResource(R.string.settings_preset_title_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    label = { Text(stringResource(R.string.settings_api_key)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = model,
+                    onValueChange = { model = it },
+                    label = { Text(stringResource(R.string.settings_text_model)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = prompt,
+                    onValueChange = { prompt = it },
+                    label = { Text(stringResource(R.string.settings_system_prompt)) },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = language,
+                    onValueChange = { language = it },
+                    label = { Text(stringResource(R.string.settings_language)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = region,
+                    onValueChange = { region = it },
+                    label = { Text(stringResource(R.string.settings_region)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirm(
+                        title.ifBlank { "Preset" },
+                        apiKey.trim(),
+                        model.trim(),
+                        prompt,
+                        language.trim(),
+                        region.trim(),
+                    )
+                },
+            ) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }

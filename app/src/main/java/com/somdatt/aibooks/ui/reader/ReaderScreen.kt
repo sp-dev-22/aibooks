@@ -1,6 +1,5 @@
 package com.somdatt.aibooks.ui.reader
 
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,12 +34,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,6 +61,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.somdatt.aibooks.R
 import com.somdatt.aibooks.data.model.Chapter
 import com.somdatt.aibooks.di.AppContainer
+import com.somdatt.aibooks.playback.SpeechChunker
+import com.somdatt.aibooks.playback.TtsController
 import com.somdatt.aibooks.playback.TtsService
 import com.somdatt.aibooks.ui.common.ReaderSurface
 import com.somdatt.aibooks.ui.common.ReaderTheme
@@ -83,9 +83,10 @@ fun ReaderScreen(
     val chapters by vm.chapters.collectAsState()
     val settings by vm.settings.collectAsState()
     val preview by vm.preview.collectAsState()
+    val ttsState by TtsController.state.collectAsState()
 
-    var index by rememberSaveable { mutableIntStateOf(0) }
-    var readingAloud by remember { mutableStateOf(false) }
+    var chapterIndex by rememberSaveable { mutableIntStateOf(0) }
+    var page by rememberSaveable { mutableIntStateOf(0) }
     var showChapters by remember { mutableStateOf(false) }
     var showDisplay by remember { mutableStateOf(false) }
 
@@ -150,7 +151,43 @@ fun ReaderScreen(
         return
     }
 
-    val current: Chapter? = chapters.getOrNull(index.coerceIn(0, (chapters.size - 1).coerceAtLeast(0)))
+    val chapter: Chapter? = chapters.getOrNull(chapterIndex)
+
+    val chunks = remember(chapter?.id, chapter?.content) {
+        chapter?.let { SpeechChunker.chunks(it.content) }.orEmpty()
+    }
+    val pageCount = SpeechChunker.pageCount(chunks.size)
+    val safePage = page.coerceIn(0, pageCount - 1)
+
+    val live = ttsState?.takeIf { it.bookId == bookId && it.chapterId == chapter?.id }
+    val activeChunk = live?.takeIf { it.playing }?.chunkIndex
+
+    // Follow the read-aloud: the page turns by itself as chunks advance.
+    LaunchedEffect(activeChunk, chapter?.id) {
+        if (activeChunk != null) {
+            page = SpeechChunker.pageOf(activeChunk).coerceIn(0, pageCount - 1)
+        }
+    }
+    LaunchedEffect(chapter?.id) {
+        page = live?.chunkIndex?.let { SpeechChunker.pageOf(it) } ?: 0
+    }
+
+    val pageChunks = remember(chunks, safePage) { SpeechChunker.onPage(chunks, safePage) }
+    val playingThisChapter = live?.playing == true
+
+    fun startReading(fromChunk: Int) {
+        val current = chapter ?: return
+        TtsService.speak(
+            context = context,
+            bookId = bookId,
+            chapterId = current.id,
+            title = book?.title ?: "AiBooks",
+            text = current.content,
+            startChunkIndex = fromChunk,
+            language = settings.contentLanguage,
+            voice = settings.ttsVoice.ifBlank { null },
+        )
+    }
 
     ReaderSurface(theme = theme, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -162,12 +199,14 @@ fun ReaderScreen(
                 onDisplay = { showDisplay = true },
             )
 
-            if (chapters.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        stringResource(R.string.reader_no_content),
-                        color = theme.foreground,
-                    )
+            if (chapter == null || chunks.isEmpty()) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(stringResource(R.string.reader_no_content), color = theme.foreground)
                 }
             } else {
                 Column(
@@ -175,76 +214,114 @@ fun ReaderScreen(
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
                 ) {
                     Text(
-                        text = current?.title ?: "",
+                        text = chapter.title,
                         color = theme.foreground,
                         fontFamily = FontFamily.Serif,
                         fontWeight = FontWeight.Bold,
                         fontSize = (settings.fontSize + 6).sp,
+                        modifier = Modifier.padding(bottom = 10.dp),
                     )
-                    Text(
-                        text = current?.content.orEmpty(),
-                        color = theme.foreground,
-                        fontSize = settings.fontSize.sp,
-                        lineHeight = (settings.fontSize * 1.6f).sp,
-                        modifier = Modifier.padding(top = 14.dp),
-                    )
+                    pageChunks.forEach { chunk ->
+                        val isActive = chunk.index == activeChunk
+                        Text(
+                            text = chunk.text,
+                            color = theme.foreground,
+                            fontSize = settings.fontSize.sp,
+                            lineHeight = (settings.fontSize * 1.55f).sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (isActive) theme.foreground.copy(alpha = 0.16f)
+                                    else Color.Transparent,
+                                )
+                                .clickable { startReading(chunk.index) }
+                                .padding(horizontal = 4.dp, vertical = 3.dp),
+                        )
+                    }
                 }
             }
 
             HorizontalDivider()
+
+            // chapter row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(onClick = { if (index > 0) index-- }, enabled = index > 0) { Text("‹") }
+                IconButton(
+                    onClick = { if (chapterIndex > 0) chapterIndex-- },
+                    enabled = chapterIndex > 0,
+                ) { Text("‹", color = theme.foreground) }
                 Text(
-                    text = if (chapters.isEmpty()) "–" else "${index + 1} / ${chapters.size}",
+                    text = chapter?.title.orEmpty(),
                     color = theme.foreground,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 12.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
+                IconButton(
+                    onClick = { if (chapterIndex < chapters.size - 1) chapterIndex++ },
+                    enabled = chapterIndex < chapters.size - 1,
+                ) { Text("›", color = theme.foreground) }
+            }
+
+            // page row + read aloud
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 6.dp, end = 10.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { if (safePage > 0) page = safePage - 1 }, enabled = safePage > 0) {
+                    Text("‹", color = theme.foreground)
+                }
+                Text(
+                    text = stringResource(R.string.reader_page_of, safePage + 1, pageCount),
+                    color = theme.foreground,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.weight(1f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                IconButton(
+                    onClick = { if (safePage < pageCount - 1) page = safePage + 1 },
+                    enabled = safePage < pageCount - 1,
+                ) { Text("›", color = theme.foreground) }
+
                 AssistChip(
                     onClick = {
-                        current?.let {
-                            if (readingAloud) {
-                                TtsService.stop(context)
-                                readingAloud = false
-                            } else {
-                                TtsService.speak(
-                                    context,
-                                    book?.title ?: "AiBooks",
-                                    it.content,
-                                    settings.contentLanguage,
-                                )
-                                readingAloud = true
-                            }
+                        if (playingThisChapter) {
+                            TtsService.stop(context)
+                        } else {
+                            val resume = live
+                                ?.takeIf { SpeechChunker.pageOf(it.chunkIndex) == safePage }
+                                ?.chunkIndex
+                            startReading(resume ?: pageChunks.firstOrNull()?.index ?: 0)
                         }
                     },
+                    enabled = chunks.isNotEmpty(),
                     label = {
                         Text(
                             stringResource(
-                                if (readingAloud) R.string.reader_stop else R.string.reader_read_aloud,
+                                if (playingThisChapter) R.string.reader_stop else R.string.reader_read_aloud,
                             ),
                         )
                     },
                     leadingIcon = {
                         Icon(
-                            if (readingAloud) Icons.Filled.Stop else Icons.Filled.RecordVoiceOver,
+                            if (playingThisChapter) Icons.Filled.Stop else Icons.Filled.RecordVoiceOver,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
                     },
                 )
-                OutlinedButton(
-                    onClick = { if (index < chapters.size - 1) index++ },
-                    enabled = index < chapters.size - 1,
-                ) { Text("›") }
             }
         }
     }
@@ -257,24 +334,24 @@ fun ReaderScreen(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
             LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                items(chapters) { chapter ->
+                items(chapters, key = { it.id }) { item ->
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .clickable {
-                                index = chapter.position
+                                chapterIndex = chapters.indexOfFirst { it.id == item.id }
                                 showChapters = false
                             }
                             .padding(horizontal = 20.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            stringResource(R.string.reader_chapter_n, chapter.position + 1),
+                            stringResource(R.string.reader_chapter_n, item.position + 1),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            chapter.title,
+                            item.title,
                             modifier = Modifier.padding(start = 12.dp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -367,11 +444,11 @@ private fun DisplaySheet(
                 modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ReaderThemes.solids.forEach { theme ->
+                ReaderThemes.solids.forEach { item ->
                     ThemeSwatch(
-                        theme = theme,
-                        selected = themeId == theme.id,
-                        onClick = { onTheme(theme.id) },
+                        theme = item,
+                        selected = themeId == item.id,
+                        onClick = { onTheme(item.id) },
                     )
                 }
             }
@@ -379,7 +456,7 @@ private fun DisplaySheet(
             Text(
                 stringResource(R.string.reader_theme_covers),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+                modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
             )
             Text(
                 stringResource(R.string.reader_theme_covers_hint),
@@ -392,16 +469,16 @@ private fun DisplaySheet(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 200.dp)
+                    .heightIn(max = 210.dp)
                     .padding(top = 8.dp),
             ) {
-                items(ReaderThemes.covers, key = { it.id }) { theme ->
+                items(ReaderThemes.covers, key = { it.id }) { item ->
                     ThemeSwatch(
-                        theme = theme,
-                        selected = themeId == theme.id,
-                        onClick = { onTheme(theme.id) },
-                        width = 64.dp,
-                        height = 84.dp,
+                        theme = item,
+                        selected = themeId == item.id,
+                        onClick = { onTheme(item.id) },
+                        width = 62.dp,
+                        height = 82.dp,
                     )
                 }
             }
@@ -433,9 +510,7 @@ private fun ThemeSwatch(
         contentAlignment = Alignment.Center,
     ) {
         ReaderSurface(theme = theme, modifier = Modifier.fillMaxSize()) {
-            if (selected) {
-                Text("✓", color = theme.foreground)
-            }
+            if (selected) Text("✓", color = theme.foreground)
         }
     }
 }

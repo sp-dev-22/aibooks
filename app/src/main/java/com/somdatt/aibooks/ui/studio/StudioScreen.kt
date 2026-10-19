@@ -29,13 +29,17 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -92,6 +96,7 @@ fun StudioScreen(
     var showAttach by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     var showCover by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(messages.size) {
@@ -111,6 +116,7 @@ fun StudioScreen(
             onRename = { showRename = true },
             onCover = { showCover = true },
             onSaveLibrary = { vm.saveToLibrary() },
+            onClearChat = { confirmClear = true },
         )
 
         if (messages.isEmpty()) {
@@ -150,6 +156,7 @@ fun StudioScreen(
                         },
                         onSave = { vm.saveChapter(turn.id, chapterTitle(turn.text), turn.text) },
                         onRegenerate = { vm.regenerate() },
+                        onDelete = { vm.deleteMessage(turn.id) },
                     )
                 }
             }
@@ -276,6 +283,25 @@ fun StudioScreen(
         )
     }
 
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(stringResource(R.string.studio_clear_chat)) },
+            text = { Text(stringResource(R.string.chat_history_clear_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    vm.clearChat()
+                }) { Text(stringResource(R.string.action_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
     if (showCover) {
         AlertDialog(
             onDismissRequest = { showCover = false },
@@ -322,7 +348,9 @@ private fun StudioHeader(
     onRename: () -> Unit,
     onCover: () -> Unit,
     onSaveLibrary: () -> Unit,
+    onClearChat: () -> Unit,
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.background) {
         Row(
             modifier = Modifier
@@ -351,6 +379,20 @@ private fun StudioHeader(
                     if (inLibrary) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
                     contentDescription = stringResource(R.string.action_save),
                 )
+            }
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.studio_menu))
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.studio_clear_chat)) },
+                        onClick = {
+                            menuOpen = false
+                            onClearChat()
+                        },
+                    )
+                }
             }
         }
     }
@@ -393,6 +435,7 @@ private fun ChatBubble(
     onPreview: () -> Unit,
     onSave: () -> Unit,
     onRegenerate: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val isUser = turn.isUser
     val isFailed = turn.failed
@@ -486,6 +529,14 @@ private fun ChatBubble(
                         modifier = Modifier.padding(start = 4.dp),
                     )
                 }
+            }
+            IconButton(onClick = onDelete) {
+                Icon(
+                    Icons.Filled.DeleteOutline,
+                    contentDescription = stringResource(R.string.chat_delete_message),
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

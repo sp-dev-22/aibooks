@@ -72,6 +72,16 @@ class StudioViewModel(
         }
     }
 
+    fun deleteMessage(messageId: Long) =
+        viewModelScope.launch { repo.deleteMessage(messageId) }
+
+    /** Clears every message and the unsent draft for this book. */
+    fun clearChat() = viewModelScope.launch {
+        repo.clearChat(bookId)
+        repo.clearDraft(bookId)
+        _draft.value = ""
+    }
+
     fun send(prompt: String) {
         if (prompt.isBlank() || _busy.value) return
         viewModelScope.launch {

@@ -23,6 +23,7 @@ import com.somdatt.aibooks.ui.common.ScreenHeader
 fun LibraryScreen(
     container: AppContainer,
     onOpenBook: (Long) -> Unit,
+    onOpenChat: (Long) -> Unit,
 ) {
     val books by container.books.observeLibraryBooks().collectAsState(initial = emptyList())
     var selected by remember { mutableStateOf<Book?>(null) }
@@ -50,7 +51,8 @@ fun LibraryScreen(
             container = container,
             book = book,
             onDismiss = { selected = null },
-            onOpen = { onOpenBook(book.id) },
+            onOpenBook = { onOpenBook(book.id) },
+            onOpenChat = { onOpenChat(book.id) },
         )
     }
 }
