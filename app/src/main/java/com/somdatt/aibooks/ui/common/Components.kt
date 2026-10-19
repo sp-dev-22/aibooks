@@ -23,11 +23,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.somdatt.aibooks.R
 import com.somdatt.aibooks.data.model.Book
 
 @Composable
@@ -49,6 +51,8 @@ fun BookCard(
     book: Book,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
+    marked: Boolean = false,
+    locked: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -79,6 +83,19 @@ fun BookCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 2.dp, top = 2.dp),
         )
+        if (marked || locked) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(start = 2.dp, top = 4.dp),
+            ) {
+                if (marked) {
+                    Badge(text = stringResource(R.string.reader_marked_chip))
+                }
+                if (locked) {
+                    Badge(text = stringResource(R.string.reader_locked_chip))
+                }
+            }
+        }
     }
 }
 
@@ -87,6 +104,8 @@ fun BookGrid(
     books: List<Book>,
     onOpen: (Book) -> Unit,
     onLongPress: (Book) -> Unit,
+    markedIds: Set<Long> = emptySet(),
+    lockedIds: Set<Long> = emptySet(),
     modifier: Modifier = Modifier,
 ) {
     LazyVerticalGrid(
@@ -101,6 +120,8 @@ fun BookGrid(
                 book = book,
                 onClick = { onOpen(book) },
                 onLongClick = { onLongPress(book) },
+                marked = book.id in markedIds,
+                locked = book.id in lockedIds,
             )
         }
     }

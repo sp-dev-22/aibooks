@@ -17,7 +17,6 @@
     <string name="action_save_chapter">किताब में सेव करें</string>
     <string name="action_delete">हटाएँ</string>
     <string name="action_regenerate">फिर बनाएँ</string>
-    <string name="action_preview">प्रीव्यू</string>
     <string name="action_send">भेजें</string>
     <string name="action_cancel">रद्द करें</string>
     <string name="action_done">हो गया</string>
@@ -85,7 +84,6 @@
     <string name="reader_stop">रोकें</string>
     <string name="reader_chapter_n">चैप्टर %1$d</string>
     <string name="reader_no_content">इस चैप्टर में अभी कोई टेक्स्ट नहीं है।</string>
-    <string name="reader_preview_mode">प्रीव्यू</string>
     <string name="reader_saved_toast">सेव</string>
     <string name="reader_chapters">चैप्टर</string>
     <string name="reader_page_of">पेज %1$d / %2$d</string>
@@ -100,4 +98,29 @@
     <string name="new_book_start">लिखना शुरू करें</string>
     <string name="error_no_api_key">पहले सेटिंग्स में अपनी Gemini API की डालें।</string>
     <string name="error_generic">कुछ गड़बड़ हुई: %1$s</string>
+    <string name="action_edit">एडिट</string>
+    <string name="reader_edit_mode">चैप्टर एडिट करें</string>
+    <string name="reader_edit_title">चैप्टर का शीर्षक</string>
+    <string name="reader_edit_body_hint">चैप्टर का टेक्स्ट</string>
+    <string name="reader_mark_page">यहीं से आगे पढ़ें</string>
+    <string name="reader_clear_mark">मार्क हटाएँ</string>
+    <string name="reader_marked_chip">आगे पढ़ें</string>
+    <string name="reader_locked_chip">लॉक</string>
+    <string name="chapter_delete">चैप्टर हटाएँ</string>
+    <string name="chapter_delete_confirm">इस किताब से “%1$s” हटाएँ?</string>
+    <string name="book_actions_lock">PIN से लॉक करें</string>
+    <string name="book_actions_unlock">PIN लॉक हटाएँ</string>
+    <string name="pin_set_title">PIN सेट करें</string>
+    <string name="pin_hint">PIN</string>
+    <string name="pin_confirm_hint">PIN दोबारा डालें</string>
+    <string name="pin_too_short">कम से कम 4 अंक डालें</string>
+    <string name="pin_mismatch">दोनों PIN मेल नहीं खाते</string>
+    <string name="pin_wrong">गलत PIN</string>
+    <string name="settings_app_lock">ऐप लॉक</string>
+    <string name="settings_app_lock_help">AiBooks खुलने पर फिंगरप्रिंट या स्क्रीन लॉक माँगा जाए।</string>
+    <string name="app_lock_title">AiBooks अनलॉक करें</string>
+    <string name="app_lock_subtitle">आगे बढ़ने के लिए पुष्टि करें कि यह आप हैं</string>
+    <string name="app_lock_unlock">अनलॉक करें</string>
+    <string name="app_lock_cancelled">अनलॉक रद्द हुआ</string>
+    <string name="app_lock_unavailable">इस डिवाइस पर कोई स्क्रीन लॉक सेट नहीं है। पहले Android सेटिंग्स में PIN, पैटर्न या फिंगरप्रिंट जोड़ें।</string>
 </resources>

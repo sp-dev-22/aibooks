@@ -12,6 +12,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,20 +44,28 @@ import com.somdatt.aibooks.di.AppContainer
 import kotlinx.coroutines.launch
 
 /**
- * What a long-press on a book offers: open the book, open its full chat, or
- * delete it.
+ * What a long-press on a book offers: open the book, open its full chat,
+ * lock or unlock it with a PIN, or delete it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BookActionsSheet(
     container: AppContainer,
     book: Book,
+    locked: Boolean,
     onDismiss: () -> Unit,
     onOpenBook: () -> Unit,
     onOpenChat: () -> Unit,
 ) {
     val messages by container.books.observeChat(book.id).collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+
     var confirmDelete by remember { mutableStateOf(false) }
+    var settingPin by remember { mutableStateOf(false) }
+    var openingLocked by remember { mutableStateOf(false) }
+    var removingLock by remember { mutableStateOf(false) }
+    var pinError by remember { mutableStateOf<String?>(null) }
+    val wrongPin = stringResource(R.string.pin_wrong)
 
     val failed = messages.count { it.failed }
     val unsaved = messages.count { !it.isUser && !it.failed && !it.saved }
@@ -103,8 +114,12 @@ fun BookActionsSheet(
                 icon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
                 label = stringResource(R.string.book_actions_open),
                 onClick = {
-                    onDismiss()
-                    onOpenBook()
+                    if (locked) {
+                        openingLocked = true
+                    } else {
+                        onDismiss()
+                        onOpenBook()
+                    }
                 },
             )
             SheetAction(
@@ -114,6 +129,18 @@ fun BookActionsSheet(
                     onDismiss()
                     onOpenChat()
                 },
+            )
+            SheetAction(
+                icon = {
+                    Icon(
+                        if (locked) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                        contentDescription = null,
+                    )
+                },
+                label = stringResource(
+                    if (locked) R.string.book_actions_unlock else R.string.book_actions_lock,
+                ),
+                onClick = { if (locked) removingLock = true else settingPin = true },
             )
             SheetAction(
                 icon = {
@@ -130,7 +157,7 @@ fun BookActionsSheet(
         }
     }
 
-    // Rendered outside the sheet so it is never clipped by it.
+    // Dialogs live outside the sheet so they are never clipped by it.
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -140,13 +167,68 @@ fun BookActionsSheet(
                 TextButton(onClick = {
                     confirmDelete = false
                     onDismiss()
-                    // Runs on a process-wide scope so closing the sheet cannot cancel it.
+                    // A process-wide scope, so closing the sheet cannot cancel it.
                     container.appScope.launch { container.books.deleteBook(book.id) }
                 }) { Text(stringResource(R.string.action_delete)) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = false }) {
                     Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (settingPin) {
+        PinSetDialog(
+            onDismiss = { settingPin = false },
+            onConfirm = { pin ->
+                settingPin = false
+                scope.launch { container.settings.setBookPin(book.id, pin) }
+            },
+        )
+    }
+
+    if (openingLocked) {
+        PinPromptDialog(
+            title = book.title,
+            externalError = pinError,
+            onDismiss = {
+                openingLocked = false
+                pinError = null
+            },
+            onSubmit = { pin ->
+                scope.launch {
+                    if (container.settings.verifyBookPin(book.id, pin)) {
+                        openingLocked = false
+                        pinError = null
+                        onDismiss()
+                        onOpenBook()
+                    } else {
+                        pinError = wrongPin
+                    }
+                }
+            },
+        )
+    }
+
+    if (removingLock) {
+        PinPromptDialog(
+            title = stringResource(R.string.book_actions_unlock),
+            externalError = pinError,
+            onDismiss = {
+                removingLock = false
+                pinError = null
+            },
+            onSubmit = { pin ->
+                scope.launch {
+                    if (container.settings.verifyBookPin(book.id, pin)) {
+                        removingLock = false
+                        pinError = null
+                        container.settings.clearBookPin(book.id)
+                    } else {
+                        pinError = wrongPin
+                    }
                 }
             },
         )

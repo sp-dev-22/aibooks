@@ -8,6 +8,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -17,7 +18,9 @@ import com.somdatt.aibooks.di.AppContainer
 import com.somdatt.aibooks.ui.common.BookActionsSheet
 import com.somdatt.aibooks.ui.common.BookGrid
 import com.somdatt.aibooks.ui.common.EmptyState
+import com.somdatt.aibooks.ui.common.PinPromptDialog
 import com.somdatt.aibooks.ui.common.ScreenHeader
+import kotlinx.coroutines.launch
 
 @Composable
 fun LibraryScreen(
@@ -26,7 +29,14 @@ fun LibraryScreen(
     onOpenChat: (Long) -> Unit,
 ) {
     val books by container.books.observeLibraryBooks().collectAsState(initial = emptyList())
+    val markedIds by container.settings.bookmarkedIds.collectAsState(initial = emptySet())
+    val lockedIds by container.settings.lockedIds.collectAsState(initial = emptySet())
+    val scope = rememberCoroutineScope()
+
     var selected by remember { mutableStateOf<Book?>(null) }
+    var pinTarget by remember { mutableStateOf<Book?>(null) }
+    var pinError by remember { mutableStateOf<String?>(null) }
+    val wrongPin = stringResource(R.string.pin_wrong)
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -39,8 +49,12 @@ fun LibraryScreen(
             } else {
                 BookGrid(
                     books = books,
-                    onOpen = { onOpenBook(it.id) },
+                    onOpen = { book ->
+                        if (book.id in lockedIds) pinTarget = book else onOpenBook(book.id)
+                    },
                     onLongPress = { selected = it },
+                    markedIds = markedIds,
+                    lockedIds = lockedIds,
                 )
             }
         }
@@ -50,9 +64,32 @@ fun LibraryScreen(
         BookActionsSheet(
             container = container,
             book = book,
+            locked = book.id in lockedIds,
             onDismiss = { selected = null },
             onOpenBook = { onOpenBook(book.id) },
             onOpenChat = { onOpenChat(book.id) },
+        )
+    }
+
+    pinTarget?.let { book ->
+        PinPromptDialog(
+            title = book.title,
+            externalError = pinError,
+            onDismiss = {
+                pinTarget = null
+                pinError = null
+            },
+            onSubmit = { pin ->
+                scope.launch {
+                    if (container.settings.verifyBookPin(book.id, pin)) {
+                        pinTarget = null
+                        pinError = null
+                        onOpenBook(book.id)
+                    } else {
+                        pinError = wrongPin
+                    }
+                }
+            },
         )
     }
 }

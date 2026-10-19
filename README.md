@@ -32,20 +32,35 @@ Built with Kotlin, Jetpack Compose, Room and the Gemini REST API.
 
 **Reader**
 - E-Books with adjustable font size, chapter navigation and paged layout.
-- **Read aloud** hands the engine a small piece at a time — never the whole
-  chapter. The piece being spoken is highlighted, the highlight walks down
-  the page on its own, and the next page opens automatically. Tap any piece
-  to start reading from there.
+- **Read aloud** hands the engine one paragraph at a time — never the whole
+  chapter. The paragraph being spoken is highlighted, the highlight walks
+  down the page on its own, and the next page opens automatically. Tap any
+  paragraph to start reading from there.
 - It runs in a foreground service holding a wake lock, so it keeps going with
   the app in the background and the screen locked. The notification shows the
   page and a Stop button.
 - **Backgrounds**: five plain colours *or* any of the twelve book-cover
   designs, reused as a page background.
+- **Continue marks**: mark the page you are on and the book opens there next
+  time. Marked books show a Continue badge.
+- **Chapter editing**: a chapter sent from the chat opens in an edit screen
+  where the title and the text can be changed before saving, and chapters can
+  be deleted from the chapter list.
 
 **Covers**
 - Cover pages are **drawn in code** (no image files). Twelve designs with
   gradients, waves, aurora ribbons, neon grids and more; only the title comes
   from AI. Pick a style when creating a book or later from the Studio header.
+
+**Locking**
+- Any book can be protected with a **PIN**, asked for whenever it is opened.
+- The whole app can be locked behind your **fingerprint, PIN, password or
+  pattern** (Settings → App lock). It re-arms whenever the app leaves the
+  foreground.
+
+**Errors**
+- A failed Gemini call explains itself in plain words — what went wrong, what
+  to check, and the server's own message — instead of a bare status code.
 
 **Presets**
 - Save the API key, model name, system prompt, language and region as a named
@@ -89,5 +104,7 @@ Requirements: JDK 17, Android SDK with platform 35.
 - Two columns left over from the removed Audio-Book feature (`books.type` and
   `chapters.audioPath`) are kept unused so existing installs do not need a
   table rebuild.
+- The book PIN is a convenience lock, not encryption: it is stored as a
+  salted hash, but the book files themselves are not encrypted.
 - The debug APK is self-signed with the Android debug key — fine for personal
   sideloading; add your own signing config for a release build.

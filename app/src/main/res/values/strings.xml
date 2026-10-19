@@ -17,7 +17,6 @@
     <string name="action_save_chapter">Save to book</string>
     <string name="action_delete">Delete</string>
     <string name="action_regenerate">Regenerate</string>
-    <string name="action_preview">Preview</string>
     <string name="action_send">Send</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_done">Done</string>
@@ -85,7 +84,6 @@
     <string name="reader_stop">Stop</string>
     <string name="reader_chapter_n">Chapter %1$d</string>
     <string name="reader_no_content">This chapter has no text yet.</string>
-    <string name="reader_preview_mode">Preview</string>
     <string name="reader_saved_toast">Saved</string>
     <string name="reader_chapters">Chapters</string>
     <string name="reader_page_of">Page %1$d of %2$d</string>
@@ -100,4 +98,29 @@
     <string name="new_book_start">Start writing</string>
     <string name="error_no_api_key">Add your Gemini API key in Settings first.</string>
     <string name="error_generic">Something went wrong: %1$s</string>
+    <string name="action_edit">Edit</string>
+    <string name="reader_edit_mode">Edit chapter</string>
+    <string name="reader_edit_title">Chapter title</string>
+    <string name="reader_edit_body_hint">Chapter text</string>
+    <string name="reader_mark_page">Continue from here</string>
+    <string name="reader_clear_mark">Remove the mark</string>
+    <string name="reader_marked_chip">Continue</string>
+    <string name="reader_locked_chip">Locked</string>
+    <string name="chapter_delete">Delete chapter</string>
+    <string name="chapter_delete_confirm">Delete “%1$s” from this book?</string>
+    <string name="book_actions_lock">Lock with PIN</string>
+    <string name="book_actions_unlock">Remove PIN lock</string>
+    <string name="pin_set_title">Set a PIN</string>
+    <string name="pin_hint">PIN</string>
+    <string name="pin_confirm_hint">Confirm PIN</string>
+    <string name="pin_too_short">Use at least 4 digits</string>
+    <string name="pin_mismatch">The PINs do not match</string>
+    <string name="pin_wrong">Wrong PIN</string>
+    <string name="settings_app_lock">App lock</string>
+    <string name="settings_app_lock_help">Ask for your fingerprint or screen lock whenever AiBooks opens.</string>
+    <string name="app_lock_title">Unlock AiBooks</string>
+    <string name="app_lock_subtitle">Confirm it is you to continue</string>
+    <string name="app_lock_unlock">Unlock</string>
+    <string name="app_lock_cancelled">Unlock cancelled</string>
+    <string name="app_lock_unavailable">No screen lock is set on this device. Add a PIN, pattern or fingerprint in Android Settings first.</string>
 </resources>

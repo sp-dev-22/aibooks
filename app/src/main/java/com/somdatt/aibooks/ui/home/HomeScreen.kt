@@ -26,6 +26,7 @@ import com.somdatt.aibooks.di.AppContainer
 import com.somdatt.aibooks.ui.common.BookActionsSheet
 import com.somdatt.aibooks.ui.common.BookGrid
 import com.somdatt.aibooks.ui.common.EmptyState
+import com.somdatt.aibooks.ui.common.PinPromptDialog
 import com.somdatt.aibooks.ui.common.ScreenHeader
 import kotlinx.coroutines.launch
 
@@ -38,10 +39,15 @@ fun HomeScreen(
 ) {
     val books by container.books.observeStudioBooks().collectAsState(initial = emptyList())
     val settings by container.settings.settings.collectAsState(initial = AppSettings())
+    val markedIds by container.settings.bookmarkedIds.collectAsState(initial = emptySet())
+    val lockedIds by container.settings.lockedIds.collectAsState(initial = emptySet())
     val scope = rememberCoroutineScope()
 
     var showNew by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Book?>(null) }
+    var pinTarget by remember { mutableStateOf<Book?>(null) }
+    var pinError by remember { mutableStateOf<String?>(null) }
+    val wrongPin = stringResource(R.string.pin_wrong)
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -54,8 +60,12 @@ fun HomeScreen(
             } else {
                 BookGrid(
                     books = books,
-                    onOpen = { onOpenBook(it.id) },
+                    onOpen = { book ->
+                        if (book.id in lockedIds) pinTarget = book else onOpenBook(book.id)
+                    },
                     onLongPress = { selected = it },
+                    markedIds = markedIds,
+                    lockedIds = lockedIds,
                 )
             }
         }
@@ -90,9 +100,32 @@ fun HomeScreen(
         BookActionsSheet(
             container = container,
             book = book,
+            locked = book.id in lockedIds,
             onDismiss = { selected = null },
             onOpenBook = { onOpenBook(book.id) },
             onOpenChat = { onOpenChat(book.id) },
+        )
+    }
+
+    pinTarget?.let { book ->
+        PinPromptDialog(
+            title = book.title,
+            externalError = pinError,
+            onDismiss = {
+                pinTarget = null
+                pinError = null
+            },
+            onSubmit = { pin ->
+                scope.launch {
+                    if (container.settings.verifyBookPin(book.id, pin)) {
+                        pinTarget = null
+                        pinError = null
+                        onOpenBook(book.id)
+                    } else {
+                        pinError = wrongPin
+                    }
+                }
+            },
         )
     }
 }

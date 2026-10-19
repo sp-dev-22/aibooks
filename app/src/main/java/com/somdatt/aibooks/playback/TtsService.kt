@@ -73,7 +73,7 @@ class TtsService : Service(), TextToSpeech.OnInitListener {
                 voiceName = intent.getStringExtra(EXTRA_VOICE)
                 bookId = intent.getLongExtra(EXTRA_BOOK_ID, 0L)
                 chapterId = intent.getLongExtra(EXTRA_CHAPTER_ID, 0L)
-                chunks = SpeechChunker.chunks(intent.getStringExtra(EXTRA_TEXT).orEmpty())
+                chunks = SpeechChunker.paragraphs(intent.getStringExtra(EXTRA_TEXT).orEmpty())
                 index = intent.getIntExtra(EXTRA_START_INDEX, 0)
                     .coerceIn(0, (chunks.size - 1).coerceAtLeast(0))
 

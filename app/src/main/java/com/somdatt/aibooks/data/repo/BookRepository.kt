@@ -15,6 +15,7 @@ import com.somdatt.aibooks.data.remote.GPart
 import com.somdatt.aibooks.data.remote.GenerateRequest
 import com.somdatt.aibooks.data.remote.GenerationConfig
 import com.somdatt.aibooks.data.remote.GeminiClient
+import com.somdatt.aibooks.data.remote.GeminiErrors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -100,7 +101,15 @@ class BookRepository(private val db: AppDatabase) {
         bookDao.byId(id)?.let { bookDao.delete(it) }
     }
 
+    /**
+     * Adds a chapter, skipping it when an identical one is already in the book
+     * so a double tap cannot save the same text twice.
+     */
     suspend fun addChapter(bookId: Long, title: String, content: String): Long {
+        val existing = chapterDao.byBook(bookId)
+        val body = content.trim()
+        existing.firstOrNull { it.content.trim() == body }?.let { return it.id }
+
         val position = chapterDao.countForBook(bookId)
         val id = chapterDao.insert(
             ChapterEntity(
@@ -258,10 +267,22 @@ class BookRepository(private val db: AppDatabase) {
 
             if (text.isBlank()) {
                 val reason = response.promptFeedback?.blockReason
-                error(if (reason != null) "Blocked: $reason" else "Empty response from Gemini")
+                error(
+                    if (reason != null) {
+                        "Gemini blocked this request ($reason). Try rephrasing the prompt."
+                    } else {
+                        "Gemini returned an empty reply. Try again or change the model in Settings."
+                    },
+                )
             }
             text
-        }
+        }.fold(
+            onSuccess = { Result.success(it) },
+            onFailure = { failure ->
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                Result.failure(IllegalStateException(GeminiErrors.describe(failure, settings.textModel)))
+            },
+        )
     }
 }
 

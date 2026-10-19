@@ -7,6 +7,8 @@ import com.somdatt.aibooks.data.model.Book
 import com.somdatt.aibooks.data.model.ChatTurn
 import com.somdatt.aibooks.data.repo.BookRepository
 import com.somdatt.aibooks.data.repo.SettingsRepository
+import com.somdatt.aibooks.ui.reader.ReaderHandoff
+import com.somdatt.aibooks.util.ChapterText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,11 +66,17 @@ class StudioViewModel(
         }
     }
 
-    /** Saves a generated reply into the book and marks the bubble as saved. */
-    fun saveChapter(messageId: Long, title: String, content: String) {
+    /**
+     * Saves a generated reply into the book, lifting its own heading out as
+     * the chapter title so the reader does not show the same line twice.
+     */
+    fun saveChapter(messageId: Long, text: String) {
         viewModelScope.launch {
-            repo.addChapter(bookId, title, content)
+            val (title, body) = ChapterText.titleAndBody(text)
+            repo.addChapter(bookId, title, body)
             repo.markMessageSaved(messageId)
+            // Saving here must not leave edit mode armed for a later visit.
+            ReaderHandoff.clear()
         }
     }
 

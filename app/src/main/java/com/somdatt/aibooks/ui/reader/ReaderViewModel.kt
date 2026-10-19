@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.somdatt.aibooks.data.model.AppSettings
 import com.somdatt.aibooks.data.model.Book
+import com.somdatt.aibooks.data.model.Bookmark
 import com.somdatt.aibooks.data.model.Chapter
 import com.somdatt.aibooks.data.model.PreviewPayload
 import com.somdatt.aibooks.data.repo.BookRepository
@@ -30,23 +31,42 @@ class ReaderViewModel(
     val settings: StateFlow<AppSettings> = settingsRepo.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
-    private val _preview = MutableStateFlow(ReaderHandoff.take())
-    val preview: StateFlow<PreviewPayload?> = _preview.asStateFlow()
+    /** A chapter sent over from the chat to be edited before it is saved. */
+    private val _edit = MutableStateFlow(ReaderHandoff.take())
+    val edit: StateFlow<PreviewPayload?> = _edit.asStateFlow()
 
-    fun discardPreview() {
-        ReaderHandoff.clear()
-        _preview.value = null
+    private val _bookmark = MutableStateFlow<Bookmark?>(null)
+    val bookmark: StateFlow<Bookmark?> = _bookmark.asStateFlow()
+
+    init {
+        viewModelScope.launch { _bookmark.value = settingsRepo.bookmark(bookId) }
     }
 
-    /** Saves the previewed chapter into the book and returns to normal reading. */
-    fun savePreview(onSaved: (Long) -> Unit) {
-        val payload = _preview.value ?: return
+    fun discardEdit() {
+        ReaderHandoff.clear()
+        _edit.value = null
+    }
+
+    /** Saves the edited chapter into the book and leaves edit mode. */
+    fun saveEdit(title: String, body: String, onSaved: (Long) -> Unit) {
         viewModelScope.launch {
-            val chapterId = repo.addChapter(bookId, payload.title.ifBlank { "Chapter" }, payload.content)
+            val chapterId = repo.addChapter(bookId, title.ifBlank { "Chapter" }, body)
             repo.setInLibrary(bookId, true)
             ReaderHandoff.clear()
-            _preview.value = null
+            _edit.value = null
             onSaved(chapterId)
+        }
+    }
+
+    fun toggleBookmark(chapterId: Long, chunkIndex: Int) {
+        viewModelScope.launch {
+            if (_bookmark.value != null) {
+                settingsRepo.clearBookmark(bookId)
+                _bookmark.value = null
+            } else {
+                settingsRepo.setBookmark(bookId, chapterId, chunkIndex)
+                _bookmark.value = Bookmark(chapterId, chunkIndex)
+            }
         }
     }
 

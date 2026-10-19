@@ -30,6 +30,7 @@ data class SettingsForm(
     val ttsVoice: String = "",
     val fontSize: Float = 18f,
     val uiLanguage: String = "en",
+    val appLock: Boolean = false,
 )
 
 class SettingsViewModel(
@@ -59,6 +60,7 @@ class SettingsViewModel(
                 ttsVoice = stored.ttsVoice,
                 fontSize = stored.fontSize,
                 uiLanguage = stored.uiLanguage,
+                appLock = stored.appLock,
             )
         }
     }
@@ -68,6 +70,12 @@ class SettingsViewModel(
     }
 
     fun consumeToast() { _toast.value = null }
+
+    /** Takes effect at once, so the user sees the lock on the next return. */
+    fun setAppLock(enabled: Boolean) {
+        edit { it.copy(appLock = enabled) }
+        viewModelScope.launch { repo.setAppLockEnabled(enabled) }
+    }
 
     /** App language applies immediately; everything else waits for Save. */
     fun chooseUiLanguage(tag: String) {
@@ -86,6 +94,7 @@ class SettingsViewModel(
             repo.setTtsVoice(form.ttsVoice.trim())
             repo.setFontSize(form.fontSize)
             repo.setUiLanguage(form.uiLanguage)
+            repo.setAppLockEnabled(form.appLock)
             _toast.value = TOAST_SETTINGS_SAVED
         }
     }

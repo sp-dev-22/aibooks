@@ -4,13 +4,26 @@ import com.somdatt.aibooks.data.model.PreviewPayload
 
 /**
  * Carries an unsaved, just-generated chapter from the Studio chat into the
- * Reader for preview. The Reader saves it only if the user asks to.
+ * Reader's edit screen.
+ *
+ * [take] is deliberately one-shot: the payload is consumed the first time the
+ * Reader reads it, so a later visit to the same book can never fall back into
+ * edit mode on its own.
  */
 object ReaderHandoff {
+
     @Volatile
-    var preview: PreviewPayload? = null
+    private var preview: PreviewPayload? = null
 
     fun put(payload: PreviewPayload) { preview = payload }
-    fun take(): PreviewPayload? = preview
+
+    fun peek(): PreviewPayload? = preview
+
+    fun take(): PreviewPayload? {
+        val current = preview
+        preview = null
+        return current
+    }
+
     fun clear() { preview = null }
 }

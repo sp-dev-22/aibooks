@@ -50,6 +50,9 @@ data class PreviewPayload(
     val content: String,
 )
 
+/** Where the user asked to pick a book up again. */
+data class Bookmark(val chapterId: Long, val chunkIndex: Int)
+
 data class Preset(
     val id: Long,
     val title: String,

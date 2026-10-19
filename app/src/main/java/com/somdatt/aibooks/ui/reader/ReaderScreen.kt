@@ -19,14 +19,19 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -34,10 +39,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -50,10 +57,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,79 +92,41 @@ fun ReaderScreen(
     val book by vm.book.collectAsState()
     val chapters by vm.chapters.collectAsState()
     val settings by vm.settings.collectAsState()
-    val preview by vm.preview.collectAsState()
+    val edit by vm.edit.collectAsState()
+    val bookmark by vm.bookmark.collectAsState()
     val ttsState by TtsController.state.collectAsState()
 
     var chapterIndex by rememberSaveable { mutableIntStateOf(0) }
     var page by rememberSaveable { mutableIntStateOf(0) }
+    var restored by rememberSaveable { mutableStateOf(false) }
     var showChapters by remember { mutableStateOf(false) }
     var showDisplay by remember { mutableStateOf(false) }
+    var pendingChapterDelete by remember { mutableStateOf<Chapter?>(null) }
 
     val theme = ReaderThemes.byId(settings.readerTheme)
 
-    // ---- Preview mode: a chapter generated in chat, not yet saved ----
-    preview?.let { payload ->
-        ReaderSurface(theme = theme, modifier = Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
-                ReaderHeader(
-                    title = stringResource(R.string.reader_preview_mode),
-                    foreground = theme.foreground,
-                    onBack = { vm.discardPreview(); onBack() },
-                    onChapters = null,
-                    onDisplay = null,
-                )
-                HorizontalDivider()
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(20.dp),
-                ) {
-                    Text(
-                        payload.title.ifBlank { "Chapter" },
-                        color = theme.foreground,
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = (settings.fontSize + 6).sp,
-                    )
-                    Text(
-                        payload.content,
-                        color = theme.foreground,
-                        fontSize = settings.fontSize.sp,
-                        lineHeight = (settings.fontSize * 1.6f).sp,
-                        modifier = Modifier.padding(top = 14.dp),
-                    )
-                }
-                HorizontalDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(onClick = { vm.savePreview { } }) {
-                        Icon(
-                            Icons.Filled.Save,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = theme.foreground,
-                        )
-                        Text(
-                            stringResource(R.string.action_save_chapter),
-                            color = theme.foreground,
-                            modifier = Modifier.padding(start = 6.dp),
-                        )
-                    }
-                }
-            }
-        }
+    // Any chapter handed over from the chat is consumed once and never again.
+    DisposableEffect(Unit) {
+        onDispose { ReaderHandoff.clear() }
+    }
+
+    // ------------------------------------------------------------ edit mode
+    edit?.let { payload ->
+        EditChapterScreen(
+            payloadTitle = payload.title,
+            payloadBody = payload.content,
+            theme = theme,
+            fontSize = settings.fontSize,
+            onDiscard = { vm.discardEdit(); onBack() },
+            onSave = { title, body -> vm.saveEdit(title, body) { onBack() } },
+        )
         return
     }
 
     val chapter: Chapter? = chapters.getOrNull(chapterIndex)
 
     val chunks = remember(chapter?.id, chapter?.content) {
-        chapter?.let { SpeechChunker.chunks(it.content) }.orEmpty()
+        chapter?.let { SpeechChunker.paragraphs(it.content) }.orEmpty()
     }
     val pageCount = SpeechChunker.pageCount(chunks.size)
     val safePage = page.coerceIn(0, pageCount - 1)
@@ -162,18 +134,31 @@ fun ReaderScreen(
     val live = ttsState?.takeIf { it.bookId == bookId && it.chapterId == chapter?.id }
     val activeChunk = live?.takeIf { it.playing }?.chunkIndex
 
-    // Follow the read-aloud: the page turns by itself as chunks advance.
+    // Follow the read-aloud: the page turns by itself as paragraphs advance.
     LaunchedEffect(activeChunk, chapter?.id) {
         if (activeChunk != null) {
             page = SpeechChunker.pageOf(activeChunk).coerceIn(0, pageCount - 1)
         }
     }
-    LaunchedEffect(chapter?.id) {
-        page = live?.chunkIndex?.let { SpeechChunker.pageOf(it) } ?: 0
+
+    // Jump to the marked page the first time the book is opened.
+    LaunchedEffect(bookmark, chapters) {
+        val mark = bookmark
+        if (!restored && mark != null && chapters.isNotEmpty()) {
+            val index = chapters.indexOfFirst { it.id == mark.chapterId }
+            if (index >= 0) {
+                chapterIndex = index
+                page = SpeechChunker.pageOf(mark.chunkIndex)
+            }
+            restored = true
+        }
     }
 
     val pageChunks = remember(chunks, safePage) { SpeechChunker.onPage(chunks, safePage) }
     val playingThisChapter = live?.playing == true
+    val scroll = rememberScrollState()
+
+    LaunchedEffect(safePage, chapter?.id) { scroll.scrollTo(0) }
 
     fun startReading(fromChunk: Int) {
         val current = chapter ?: return
@@ -197,6 +182,12 @@ fun ReaderScreen(
                 onBack = onBack,
                 onChapters = { showChapters = true },
                 onDisplay = { showDisplay = true },
+                marked = bookmark != null,
+                onToggleMark = {
+                    chapter?.let { current ->
+                        vm.toggleBookmark(current.id, pageChunks.firstOrNull()?.index ?: 0)
+                    }
+                },
             )
 
             if (chapter == null || chunks.isEmpty()) {
@@ -213,17 +204,21 @@ fun ReaderScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(scroll)
                         .padding(horizontal = 18.dp, vertical = 14.dp),
                 ) {
-                    Text(
-                        text = chapter.title,
-                        color = theme.foreground,
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = (settings.fontSize + 6).sp,
-                        modifier = Modifier.padding(bottom = 10.dp),
-                    )
+                    // Older chapters may already begin with their own heading.
+                    val body = chapter.content.trimStart()
+                    if (chapter.title.isNotBlank() && !body.startsWith(chapter.title.trim())) {
+                        Text(
+                            text = chapter.title,
+                            color = theme.foreground,
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = (settings.fontSize + 6).sp,
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        )
+                    }
                     pageChunks.forEach { chunk ->
                         val isActive = chunk.index == activeChunk
                         Text(
@@ -239,7 +234,7 @@ fun ReaderScreen(
                                     else Color.Transparent,
                                 )
                                 .clickable { startReading(chunk.index) }
-                                .padding(horizontal = 4.dp, vertical = 3.dp),
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
                         )
                     }
                 }
@@ -247,7 +242,6 @@ fun ReaderScreen(
 
             HorizontalDivider()
 
-            // chapter row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -265,7 +259,7 @@ fun ReaderScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    textAlign = TextAlign.Center,
                 )
                 IconButton(
                     onClick = { if (chapterIndex < chapters.size - 1) chapterIndex++ },
@@ -273,7 +267,6 @@ fun ReaderScreen(
                 ) { Text("›", color = theme.foreground) }
             }
 
-            // page row + read aloud
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -288,7 +281,7 @@ fun ReaderScreen(
                     color = theme.foreground,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.weight(1f),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    textAlign = TextAlign.Center,
                 )
                 IconButton(
                     onClick = { if (safePage < pageCount - 1) page = safePage + 1 },
@@ -342,24 +335,53 @@ fun ReaderScreen(
                                 chapterIndex = chapters.indexOfFirst { it.id == item.id }
                                 showChapters = false
                             }
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                            .padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            stringResource(R.string.reader_chapter_n, item.position + 1),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            item.title,
-                            modifier = Modifier.padding(start = 12.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.reader_chapter_n, item.position + 1),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                item.title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        IconButton(onClick = { pendingChapterDelete = item }) {
+                            Icon(
+                                Icons.Filled.DeleteOutline,
+                                contentDescription = stringResource(R.string.chapter_delete),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    pendingChapterDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingChapterDelete = null },
+            title = { Text(stringResource(R.string.chapter_delete)) },
+            text = { Text(stringResource(R.string.chapter_delete_confirm, target.title)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.deleteChapter(target)
+                    pendingChapterDelete = null
+                    chapterIndex = 0
+                    page = 0
+                }) { Text(stringResource(R.string.action_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingChapterDelete = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 
     if (showDisplay) {
@@ -373,6 +395,110 @@ fun ReaderScreen(
     }
 }
 
+/** Edit mode: the chapter sent over from the chat, editable before saving. */
+@Composable
+private fun EditChapterScreen(
+    payloadTitle: String,
+    payloadBody: String,
+    theme: ReaderTheme,
+    fontSize: Float,
+    onDiscard: () -> Unit,
+    onSave: (String, String) -> Unit,
+) {
+    var title by remember { mutableStateOf(payloadTitle.ifBlank { "Chapter" }) }
+    var body by remember { mutableStateOf(payloadBody) }
+
+    ReaderSurface(theme = theme, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onDiscard) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = null,
+                        tint = theme.foreground,
+                    )
+                }
+                Text(
+                    stringResource(R.string.reader_edit_mode),
+                    color = theme.foreground,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { onSave(title, body) }) {
+                    Icon(
+                        Icons.Filled.Save,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = theme.foreground,
+                    )
+                    Text(
+                        stringResource(R.string.action_save_chapter),
+                        color = theme.foreground,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+            }
+
+            HorizontalDivider()
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(stringResource(R.string.reader_edit_title)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Box(Modifier.padding(top = 14.dp)) {
+                    if (body.isEmpty()) {
+                        Text(
+                            stringResource(R.string.reader_edit_body_hint),
+                            color = theme.foreground.copy(alpha = 0.5f),
+                            fontSize = fontSize.sp,
+                        )
+                    }
+                    BasicTextField(
+                        value = body,
+                        onValueChange = { body = it },
+                        textStyle = TextStyle(
+                            color = theme.foreground,
+                            fontSize = fontSize.sp,
+                            lineHeight = (fontSize * 1.55f).sp,
+                        ),
+                        cursorBrush = SolidColor(theme.foreground),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 220.dp),
+                    )
+                }
+            }
+
+            HorizontalDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(onClick = onDiscard) {
+                    Text(stringResource(R.string.action_cancel), color = theme.foreground)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ReaderHeader(
     title: String,
@@ -380,6 +506,8 @@ private fun ReaderHeader(
     onBack: () -> Unit,
     onChapters: (() -> Unit)?,
     onDisplay: (() -> Unit)?,
+    marked: Boolean = false,
+    onToggleMark: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -398,6 +526,17 @@ private fun ReaderHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (onToggleMark != null) {
+            IconButton(onClick = onToggleMark) {
+                Icon(
+                    if (marked) Icons.Filled.Bookmark else Icons.Filled.BookmarkAdd,
+                    contentDescription = stringResource(
+                        if (marked) R.string.reader_clear_mark else R.string.reader_mark_page,
+                    ),
+                    tint = foreground,
+                )
+            }
+        }
         if (onChapters != null) {
             IconButton(onClick = onChapters) {
                 Icon(

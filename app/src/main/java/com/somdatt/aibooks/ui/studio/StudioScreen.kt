@@ -154,7 +154,7 @@ fun StudioScreen(
                             )
                             onPreview()
                         },
-                        onSave = { vm.saveChapter(turn.id, chapterTitle(turn.text), turn.text) },
+                        onSave = { vm.saveChapter(turn.id, turn.text) },
                         onRegenerate = { vm.regenerate() },
                         onDelete = { vm.deleteMessage(turn.id) },
                     )
@@ -509,7 +509,7 @@ private fun ChatBubble(
                 TextButton(onClick = onPreview) {
                     Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text(
-                        stringResource(R.string.action_preview),
+                        stringResource(R.string.action_edit),
                         modifier = Modifier.padding(start = 4.dp),
                     )
                 }
@@ -549,12 +549,3 @@ private fun failedText(raw: String): String =
     } else {
         stringResource(R.string.error_generic, raw)
     }
-
-private fun chapterTitle(text: String): String {
-    val firstLine = text.trim().lineSequence().firstOrNull()?.trim().orEmpty()
-    return when {
-        firstLine.isEmpty() -> "Chapter"
-        firstLine.length <= 60 && !firstLine.endsWith(".") -> firstLine
-        else -> "Chapter"
-    }
-}
