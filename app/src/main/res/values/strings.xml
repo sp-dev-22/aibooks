@@ -83,7 +83,7 @@
     <string name="settings_saved">Settings saved</string>
     <string name="settings_tts_voice">Read-aloud voice</string>
     <string name="settings_tts_voice_default">Device default</string>
-    <string name="settings_tts_voice_help">Leave empty to use your device's own text-to-speech voice.</string>
+    <string name="settings_tts_voice_help">Leave empty to use the built-in text-to-speech voice.</string>
 
     <string name="reader_font_size">Font size</string>
     <string name="reader_theme">Background</string>
