@@ -7,6 +7,8 @@ import com.somdatt.aibooks.data.model.Book
 import com.somdatt.aibooks.data.model.ChatTurn
 import com.somdatt.aibooks.data.repo.BookRepository
 import com.somdatt.aibooks.data.repo.SettingsRepository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -32,14 +34,20 @@ class StudioViewModel(
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
-    private val _error = MutableStateFlow<String?>(null)
-    val error: StateFlow<String?> = _error.asStateFlow()
-
     private val _attachedBookId = MutableStateFlow<Long?>(null)
     val attachedBookId: StateFlow<Long?> = _attachedBookId.asStateFlow()
 
+    /** The prompt the user has typed but not sent; kept until it is cleared. */
+    private val _draft = MutableStateFlow("")
+    val draft: StateFlow<String> = _draft.asStateFlow()
+
+    private var draftJob: Job? = null
+
+    init {
+        viewModelScope.launch { _draft.value = repo.draft(bookId) }
+    }
+
     fun attachBook(id: Long?) { _attachedBookId.value = id }
-    fun clearError() { _error.value = null }
 
     fun rename(title: String) = viewModelScope.launch { repo.renameBook(bookId, title) }
 
@@ -47,21 +55,43 @@ class StudioViewModel(
 
     fun saveToLibrary() = viewModelScope.launch { repo.setInLibrary(bookId, true) }
 
-    fun saveChapter(title: String, content: String) = viewModelScope.launch {
-        repo.addChapter(bookId, title, content)
+    fun updateDraft(text: String) {
+        _draft.value = text
+        draftJob?.cancel()
+        draftJob = viewModelScope.launch {
+            delay(400)
+            repo.saveDraft(bookId, text)
+        }
+    }
+
+    /** Saves a generated reply into the book and marks the bubble as saved. */
+    fun saveChapter(messageId: Long, title: String, content: String) {
+        viewModelScope.launch {
+            repo.addChapter(bookId, title, content)
+            repo.markMessageSaved(messageId)
+        }
     }
 
     fun send(prompt: String) {
         if (prompt.isBlank() || _busy.value) return
         viewModelScope.launch {
             _busy.value = true
+            _draft.value = ""
+            repo.clearDraft(bookId)
             try {
-                repo.appendMessage(bookId, ROLE_USER, prompt)
+                repo.appendMessage(bookId, ChatTurn.ROLE_USER, prompt)
                 val history = repo.chatHistory(bookId).dropLast(1)
                 val context = _attachedBookId.value?.let { repo.bookContext(it) }
                 repo.generateText(settings.value, history, prompt, context)
-                    .onSuccess { repo.appendMessage(bookId, ROLE_AI, it) }
-                    .onFailure { _error.value = friendly(it) }
+                    .onSuccess { repo.appendMessage(bookId, ChatTurn.ROLE_AI, it) }
+                    .onFailure {
+                        repo.appendMessage(
+                            bookId = bookId,
+                            role = ChatTurn.ROLE_AI,
+                            text = it.message ?: it.toString(),
+                            failed = true,
+                        )
+                    }
             } finally {
                 _busy.value = false
             }
@@ -77,19 +107,18 @@ class StudioViewModel(
                 val history = repo.historyBeforeLastPrompt(bookId)
                 val context = _attachedBookId.value?.let { repo.bookContext(it) }
                 repo.generateText(settings.value, history, prompt, context)
-                    .onSuccess { repo.replaceLastAssistant(bookId, it) }
-                    .onFailure { _error.value = friendly(it) }
+                    .onSuccess { repo.upsertLastAssistant(bookId, it) }
+                    .onFailure {
+                        repo.appendMessage(
+                            bookId = bookId,
+                            role = ChatTurn.ROLE_AI,
+                            text = it.message ?: it.toString(),
+                            failed = true,
+                        )
+                    }
             } finally {
                 _busy.value = false
             }
         }
-    }
-
-    private fun friendly(t: Throwable): String =
-        if (t.message == "MISSING_API_KEY") "MISSING_API_KEY" else (t.message ?: t.toString())
-
-    companion object {
-        const val ROLE_USER = "user"
-        const val ROLE_AI = "assistant"
     }
 }

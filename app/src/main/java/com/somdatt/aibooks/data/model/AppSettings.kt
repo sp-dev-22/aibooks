@@ -3,7 +3,6 @@ package com.somdatt.aibooks.data.model
 data class AppSettings(
     val apiKey: String = "",
     val textModel: String = "gemini-3.8-flash",
-    val audioModel: String = "gemini-3.8-flash-tts",
     val systemPrompt: String = DEFAULT_SYSTEM_PROMPT,
     val contentLanguage: String = "English",
     val region: String = "India",

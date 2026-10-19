@@ -6,7 +6,7 @@
     <string name="tab_library">लाइब्रेरी</string>
     <string name="tab_settings">सेटिंग्स</string>
 
-    <string name="home_subtitle">AI से बनाई गई किताबें और ऑडियो-बुक्स</string>
+    <string name="home_subtitle">AI से बनाई गई आपकी किताबें</string>
     <string name="library_subtitle">आपकी सेव की गई किताबें</string>
 
     <string name="empty_home">अभी कोई AI किताब नहीं है।\nGemini से लिखना शुरू करने के लिए “नई किताब” दबाएँ।</string>
@@ -23,7 +23,6 @@
     <string name="action_cancel">रद्द करें</string>
     <string name="action_done">हो गया</string>
     <string name="action_attach_book">किताब अटैच करें</string>
-    <string name="action_generate_audio">ऑडियो बनाएँ</string>
     <string name="action_remove">हटाएँ</string>
 
     <string name="studio_input_hint">जिस किताब या अगले चैप्टर के बारे में लिखना है, बताइए…</string>
@@ -36,15 +35,43 @@
     <string name="studio_book_title">किताब का शीर्षक</string>
     <string name="studio_you">आप</string>
     <string name="studio_ai">Gemini</string>
+    <string name="studio_failed_call">फ़ेल हुई API कॉल</string>
+    <string name="studio_saved_badge">सेव</string>
+
+    <string name="book_actions_open">किताब खोलें</string>
+    <string name="book_actions_chat">चैट हिस्ट्री</string>
+    <string name="book_actions_delete">किताब हटाएँ</string>
+
+    <string name="chat_history_title">चैट हिस्ट्री</string>
+    <string name="chat_history_empty">इस किताब में अभी कोई मैसेज नहीं है।</string>
+    <string name="chat_history_clear_all">सब साफ़ करें</string>
+    <string name="chat_history_clear_confirm">इस किताब के सारे मैसेज और बिना भेजा ड्राफ़्ट हटाएँ?</string>
+    <string name="chat_history_draft">बिना भेजा ड्राफ़्ट</string>
+    <string name="chat_history_failed">फ़ेल कॉल</string>
+    <string name="chat_history_unsaved">सेव नहीं</string>
+    <string name="chat_history_saved">सेव किया चैप्टर</string>
+    <string name="chat_history_summary">%1$d मैसेज · %2$d फ़ेल · %3$d सेव नहीं</string>
+
+    <string name="settings_presets">प्रीसेट</string>
+    <string name="settings_preset_new">मौजूदा सेटिंग को प्रीसेट बनाएँ</string>
+    <string name="settings_preset_empty">अभी कोई प्रीसेट नहीं है। API key और मॉडल भरें, फिर उन्हें एक प्रीसेट के रूप में सेव करें जिस पर आप बाद में लौट सकें।</string>
+    <string name="settings_preset_title_hint">प्रीसेट का नाम</string>
+    <string name="settings_preset_apply">प्रीसेट लागू करें</string>
+    <string name="settings_preset_update">मौजूदा सेटिंग से प्रीसेट अपडेट करें</string>
+    <string name="settings_preset_rename">प्रीसेट का नाम बदलें</string>
+    <string name="settings_preset_delete">प्रीसेट हटाएँ</string>
+    <string name="settings_preset_delete_confirm">“%1$s” प्रीसेट हटाएँ?</string>
+    <string name="settings_preset_saved">प्रीसेट सेव हो गया</string>
+    <string name="settings_preset_applied">प्रीसेट लागू हो गया</string>
+    <string name="settings_preset_summary">%1$s · %2$s</string>
 
     <string name="settings_api_section">API</string>
     <string name="settings_api_key">Gemini API की</string>
     <string name="settings_api_key_hint">अपनी फ्री-टियर Gemini API की पेस्ट करें</string>
     <string name="settings_api_key_help">फ्री की Google AI Studio से लें। यह सिर्फ इस डिवाइस पर सेव होती है।</string>
-    <string name="settings_text_model">टेक्स्ट मॉडल</string>
-    <string name="settings_audio_model">ऑडियो मॉडल</string>
+    <string name="settings_text_model">मॉडल का नाम (टेक्स्ट)</string>
     <string name="settings_system_prompt">सिस्टम प्रॉम्प्ट</string>
-    <string name="settings_language">कंटेंट भाषा</string>
+    <string name="settings_language">भाषा</string>
     <string name="settings_region">क्षेत्र</string>
     <string name="settings_content_section">कंटेंट</string>
     <string name="settings_app_section">ऐप</string>
@@ -54,40 +81,34 @@
     <string name="settings_reader_section">रीडर डिफ़ॉल्ट</string>
     <string name="settings_font_size">फ़ॉन्ट साइज़</string>
     <string name="settings_saved">सेटिंग्स सेव हो गईं</string>
-    <string name="settings_advanced">एडवांस</string>
     <string name="settings_tts_voice">रीड-अलाउड आवाज़</string>
     <string name="settings_tts_voice_default">डिवाइस डिफ़ॉल्ट</string>
+    <string name="settings_tts_voice_help">खाली छोड़ें तो डिवाइस की अपनी टेक्स्ट-टू-स्पीच आवाज़ चलेगी।</string>
 
     <string name="reader_font_size">फ़ॉन्ट साइज़</string>
     <string name="reader_theme">बैकग्राउंड</string>
+    <string name="reader_theme_plain">सादे रंग</string>
+    <string name="reader_theme_covers">कवर डिज़ाइन</string>
+    <string name="reader_theme_covers_hint">किसी भी कवर डिज़ाइन को अपने पेज का बैकग्राउंड बनाएँ।</string>
     <string name="reader_read_aloud">पढ़कर सुनाएँ</string>
     <string name="reader_stop">रोकें</string>
-    <string name="reader_pause">पॉज़</string>
-    <string name="reader_play">चलाएँ</string>
-    <string name="reader_speed">गति</string>
     <string name="reader_chapter_n">चैप्टर %1$d</string>
     <string name="reader_no_content">इस चैप्टर में अभी कोई टेक्स्ट नहीं है।</string>
     <string name="reader_preview_mode">प्रीव्यू</string>
-    <string name="reader_saved_toast">चैप्टर सेव हो गया</string>
-    <string name="reader_audio_missing">अभी ऑडियो नहीं है। स्टूडियो चैट से बनाएँ।</string>
+    <string name="reader_saved_toast">सेव</string>
     <string name="reader_chapters">चैप्टर</string>
-    <string name="reader_close">बंद करें</string>
-    <string name="reader_generating_audio">ऑडियो बन रहा है…</string>
 
     <string name="cover_style">कवर स्टाइल</string>
     <string name="cover_pick">इस किताब के लिए कवर चुनें</string>
-    <string name="cover_title_from_ai">शीर्षक Gemini तय करता है</string>
 
-    <string name="type_ebook">ई-बुक</string>
-    <string name="type_audiobook">ऑडियो-बुक</string>
     <string name="source_ai">AI</string>
     <string name="source_user">सेव</string>
     <string name="delete_confirm_title">यह किताब हटाएँ?</string>
-    <string name="delete_confirm_msg">इससे किताब, उसके चैप्टर और ऑडियो इस डिवाइस से हट जाएँगे।</string>
+    <string name="delete_confirm_msg">इससे किताब, उसके चैप्टर और पूरी चैट हिस्ट्री इस डिवाइस से हट जाएँगे।</string>
     <string name="new_book_title">किताब का शीर्षक</string>
     <string name="new_book_hint">किताब का शीर्षक</string>
     <string name="new_book_start">लिखना शुरू करें</string>
     <string name="error_no_api_key">पहले सेटिंग्स में अपनी Gemini API की डालें।</string>
     <string name="error_generic">कुछ गड़बड़ हुई: %1$s</string>
-    <string name="permission_notifications">बैकग्राउंड में प्लेबैक कंट्रोल चलते रहें, इसके लिए नोटिफ़िकेशन की अनुमति दें।</string>
+    <string name="permission_notifications">बैकग्राउंड में पढ़कर सुनाना चलता रहे, इसके लिए नोटिफ़िकेशन की अनुमति दें।</string>
 </resources>

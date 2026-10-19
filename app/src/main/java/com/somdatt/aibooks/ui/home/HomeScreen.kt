@@ -6,11 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,6 +23,7 @@ import com.somdatt.aibooks.R
 import com.somdatt.aibooks.data.model.AppSettings
 import com.somdatt.aibooks.data.model.Book
 import com.somdatt.aibooks.di.AppContainer
+import com.somdatt.aibooks.ui.common.BookActionsSheet
 import com.somdatt.aibooks.ui.common.BookGrid
 import com.somdatt.aibooks.ui.common.EmptyState
 import com.somdatt.aibooks.ui.common.ScreenHeader
@@ -42,7 +40,7 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
 
     var showNew by remember { mutableStateOf(false) }
-    var toDelete by remember { mutableStateOf<Book?>(null) }
+    var selected by remember { mutableStateOf<Book?>(null) }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -56,7 +54,7 @@ fun HomeScreen(
                 BookGrid(
                     books = books,
                     onOpen = { onOpenBook(it.id) },
-                    onLongPress = { toDelete = it },
+                    onLongPress = { selected = it },
                 )
             }
         }
@@ -73,12 +71,11 @@ fun HomeScreen(
     if (showNew) {
         NewBookDialog(
             onDismiss = { showNew = false },
-            onConfirm = { title, style, type ->
+            onConfirm = { title, style ->
                 showNew = false
                 scope.launch {
                     val id = container.books.createBook(
                         title = title,
-                        type = type,
                         coverStyle = style,
                         language = settings.contentLanguage,
                     )
@@ -88,21 +85,12 @@ fun HomeScreen(
         )
     }
 
-    toDelete?.let { book ->
-        AlertDialog(
-            onDismissRequest = { toDelete = null },
-            title = { Text(stringResource(R.string.delete_confirm_title)) },
-            text = { Text(stringResource(R.string.delete_confirm_msg)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    val target = book
-                    toDelete = null
-                    scope.launch { container.books.deleteBook(target.id) }
-                }) { Text(stringResource(R.string.action_delete)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { toDelete = null }) { Text(stringResource(R.string.action_cancel)) }
-            },
+    selected?.let { book ->
+        BookActionsSheet(
+            container = container,
+            book = book,
+            onDismiss = { selected = null },
+            onOpen = { onOpenBook(book.id) },
         )
     }
 }

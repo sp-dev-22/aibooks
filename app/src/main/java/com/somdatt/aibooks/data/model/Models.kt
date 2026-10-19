@@ -1,7 +1,5 @@
 package com.somdatt.aibooks.data.model
 
-enum class BookType { EBOOK, AUDIOBOOK }
-
 enum class BookSource { AI, USER }
 
 data class Book(
@@ -9,7 +7,6 @@ data class Book(
     val title: String,
     val author: String,
     val description: String,
-    val type: BookType,
     val source: BookSource,
     val coverStyle: Int,
     val language: String,
@@ -24,17 +21,41 @@ data class Chapter(
     val position: Int,
     val title: String,
     val content: String,
-    val audioPath: String?,
     val createdAt: Long,
 )
 
+/**
+ * One bubble in the Studio chat. A turn can be a failed API call, and an
+ * assistant turn can be either already saved as a chapter or still unsaved.
+ */
 data class ChatTurn(
+    val id: Long,
     val role: String,
     val text: String,
-)
+    val failed: Boolean,
+    val saved: Boolean,
+    val createdAt: Long,
+) {
+    val isUser: Boolean get() = role == ROLE_USER
+
+    companion object {
+        const val ROLE_USER = "user"
+        const val ROLE_AI = "assistant"
+    }
+}
 
 data class PreviewPayload(
     val bookId: Long,
     val title: String,
     val content: String,
+)
+
+data class Preset(
+    val id: Long,
+    val title: String,
+    val apiKey: String,
+    val textModel: String,
+    val systemPrompt: String,
+    val contentLanguage: String,
+    val region: String,
 )

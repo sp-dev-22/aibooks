@@ -1,41 +1,51 @@
 # AiBooks
 
-A personal, offline-first Android studio for creating and reading **AI E-Books** and
-**Audio-Books** with Google **Gemini** (free tier). Think of it as a personal
-Google Play Books alternative that also *writes* the books with you.
+A personal, offline-first Android studio for creating and reading **AI E-Books**
+with Google **Gemini** (free tier). Think of it as a personal Google Play Books
+alternative that also *writes* the books with you.
 
-Built with Kotlin, Jetpack Compose, Room, Media3 (ExoPlayer) and the Gemini REST API.
+Built with Kotlin, Jetpack Compose, Room and the Gemini REST API.
 
 ## Features
 
 **Tabs**
-- **Studio** – every E-Book / Audio-Book you create with Gemini is saved here.
+- **Studio** – every book you create with Gemini is saved here.
 - **Library** – the books you choose to keep.
-- **Settings** – API key, model names (text + audio), system prompt, content
-  language, region, app language, reader defaults.
+- **Settings** – API key, model name, system prompt, language, region, app
+  language, reader defaults, and reusable presets.
 
 **Studio chat**
 - Write a book or the next chapter with Gemini.
 - Attach an already-saved book to the chat and keep writing it.
 - **Preview** any generated chapter in the Reader *before* saving it, then
   **Save to book** or **Regenerate** with a new prompt.
+- Nothing is thrown away on its own. A **failed API call** stays as a bubble
+  you can regenerate, and the prompt you typed but never sent is kept as a
+  draft. Both remain until you clear them yourself.
+
+**Chat history**
+- Long-press any book to open its actions: open it, read its whole chat
+  history, or delete it.
+- The history shows every message, each tagged as a **saved chapter**, an
+  **unsaved** reply, or a **failed call**, plus the unsent draft. Delete
+  messages one at a time, or clear the lot.
 
 **Reader**
-- E-Books: adjustable font size, five background palettes, chapter navigation.
-- **Read aloud** with on-device TTS that keeps running in the background
-  (foreground service + notification).
-- Audio-Books: generated with Gemini TTS, played through Media3 with a
-  MediaSession, so playback continues in the background and from the
-  lock screen. Speed control (0.75x–2x) and seek.
+- E-Books with adjustable font size and chapter navigation.
+- **Read aloud** using your device's own text-to-speech, running in a
+  foreground service so it keeps going in the background.
+- **Backgrounds**: five plain colours *or* any of the ten book-cover designs,
+  reused as a page background.
 
 **Covers**
 - Cover pages are **drawn in code** (no image files). Ten ready-made designs;
   only the title comes from AI. Pick a style when creating a book or later
   from the Studio header.
 
-**Long chapters**
-- TTS models accept at most 8192 input tokens, so a long chapter is narrated
-  in sentence-sized pieces and the audio is joined into one WAV.
+**Presets**
+- Save the API key, model name, system prompt, language and region as a named
+  preset, and switch between them at any time. Apply a preset, update it from
+  the current settings, rename it or delete it.
 
 **Languages**
 - The app UI ships in **English and हिंदी** and can be switched in Settings.
@@ -45,16 +55,12 @@ Built with Kotlin, Jetpack Compose, Room, Media3 (ExoPlayer) and the Gemini REST
 
 1. Get a free Gemini API key from Google AI Studio.
 2. Open **Settings** in the app and paste it.
-3. (Optional) change the text model, audio model, system prompt, language and region.
+3. (Optional) change the model name, system prompt, language and region, then
+   save the whole bundle as a preset.
 
 The key is stored only on your device (DataStore).
 
-Default models:
-- Text: `gemini-3.8-flash`
-- Audio (TTS): `gemini-3.8-flash-tts`
-
-Both can be changed in Settings. `gemini-3.8-flash-lite-tts` is a faster,
-cheaper alternative for the audio model if you want quicker generation.
+Default model: `gemini-3.8-flash`. It is editable in Settings.
 
 ## Build
 
@@ -73,6 +79,7 @@ Requirements: JDK 17, Android SDK with platform 35.
 ## Notes
 
 - `minSdk` 26, `targetSdk` 35.
-- Audio chapters are written as WAV files into the app's private storage.
+- Audio books were removed: narration is done live by the device's own
+  text-to-speech engine, so there is no AI voice and no audio files.
 - The debug APK is self-signed with the Android debug key — fine for personal
   sideloading; add your own signing config for a release build.

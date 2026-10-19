@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
@@ -51,7 +53,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,7 +70,6 @@ import com.somdatt.aibooks.di.AppContainer
 import com.somdatt.aibooks.ui.common.CoverStyles
 import com.somdatt.aibooks.ui.common.CoverSwatch
 import com.somdatt.aibooks.ui.reader.ReaderHandoff
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,11 +85,10 @@ fun StudioScreen(
     val book by vm.book.collectAsState()
     val messages by vm.messages.collectAsState()
     val busy by vm.busy.collectAsState()
-    val error by vm.error.collectAsState()
     val attachedId by vm.attachedBookId.collectAsState()
+    val draft by vm.draft.collectAsState()
     val allBooks by container.books.observeAllBooks().collectAsState(initial = emptyList())
 
-    var input by remember { mutableStateOf("") }
     var showAttach by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     var showCover by remember { mutableStateOf(false) }
@@ -114,33 +113,13 @@ fun StudioScreen(
             onSaveLibrary = { vm.saveToLibrary() },
         )
 
-        if (error != null) {
-            val message = if (error == "MISSING_API_KEY") {
-                stringResource(R.string.error_no_api_key)
-            } else {
-                stringResource(R.string.error_generic, error ?: "")
-            }
-            Surface(color = MaterialTheme.colorScheme.errorContainer) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        message,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = { vm.clearError() }) {
-                        Icon(Icons.Filled.Close, contentDescription = null)
-                    }
-                }
-            }
-        }
-
         if (messages.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
                     stringResource(R.string.studio_empty_chat),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -150,20 +129,26 @@ fun StudioScreen(
         } else {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(messages) { turn ->
+                items(messages, key = { it.id }) { turn ->
                     ChatBubble(
                         turn = turn,
                         onPreview = {
                             ReaderHandoff.put(
-                                PreviewPayload(bookId = bookId, title = book?.title ?: "", content = turn.text),
+                                PreviewPayload(
+                                    bookId = bookId,
+                                    title = book?.title ?: "",
+                                    content = turn.text,
+                                ),
                             )
                             onPreview()
                         },
-                        onSave = { vm.saveChapter(chapterTitle(turn.text), turn.text) },
+                        onSave = { vm.saveChapter(turn.id, chapterTitle(turn.text), turn.text) },
                         onRegenerate = { vm.regenerate() },
                     )
                 }
@@ -191,7 +176,13 @@ fun StudioScreen(
             InputChip(
                 selected = true,
                 onClick = { vm.attachBook(null) },
-                label = { Text(stringResource(R.string.studio_attached_book, attachedTitle), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = {
+                    Text(
+                        stringResource(R.string.studio_attached_book, attachedTitle),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) },
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
@@ -207,24 +198,26 @@ fun StudioScreen(
             verticalAlignment = Alignment.Bottom,
         ) {
             IconButton(onClick = { showAttach = true }) {
-                Icon(Icons.Filled.AttachFile, contentDescription = stringResource(R.string.action_attach_book))
+                Icon(
+                    Icons.Filled.AttachFile,
+                    contentDescription = stringResource(R.string.action_attach_book),
+                )
             }
             OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
+                value = draft,
+                onValueChange = { vm.updateDraft(it) },
                 placeholder = { Text(stringResource(R.string.studio_input_hint)) },
                 maxLines = 5,
                 modifier = Modifier.weight(1f),
             )
             IconButton(
-                onClick = {
-                    val prompt = input
-                    input = ""
-                    vm.send(prompt)
-                },
-                enabled = input.isNotBlank() && !busy,
+                onClick = { vm.send(draft) },
+                enabled = draft.isNotBlank() && !busy,
             ) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.action_send))
+                Icon(
+                    Icons.AutoMirrored.Filled.Send,
+                    contentDescription = stringResource(R.string.action_send),
+                )
             }
         }
     }
@@ -245,7 +238,7 @@ fun StudioScreen(
                 )
             } else {
                 LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
-                    items(candidates) { candidate ->
+                    items(candidates, key = { it.id }) { candidate ->
                         AttachRow(candidate) {
                             vm.attachBook(candidate.id)
                             showAttach = false
@@ -276,7 +269,9 @@ fun StudioScreen(
                 }) { Text(stringResource(R.string.action_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { showRename = false }) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(onClick = { showRename = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
             },
         )
     }
@@ -302,14 +297,18 @@ fun StudioScreen(
                             CoverSwatch(
                                 design = design,
                                 selected = book?.coverStyle == design.id,
-                                modifier = Modifier.fillMaxWidth().aspectRatio(0.72f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(0.72f),
                             )
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showCover = false }) { Text(stringResource(R.string.action_done)) }
+                TextButton(onClick = { showCover = false }) {
+                    Text(stringResource(R.string.action_done))
+                }
             },
         )
     }
@@ -395,56 +394,110 @@ private fun ChatBubble(
     onSave: () -> Unit,
     onRegenerate: () -> Unit,
 ) {
-    val isUser = turn.role == "user"
-    val scope = rememberCoroutineScope()
-    var saved by remember { mutableStateOf(false) }
+    val isUser = turn.isUser
+    val isFailed = turn.failed
+
+    val container = when {
+        isUser -> MaterialTheme.colorScheme.primaryContainer
+        isFailed -> MaterialTheme.colorScheme.errorContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val onContainer = when {
+        isUser -> MaterialTheme.colorScheme.onPrimaryContainer
+        isFailed -> MaterialTheme.colorScheme.onErrorContainer
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
     ) {
-        Text(
-            text = stringResource(if (isUser) R.string.studio_you else R.string.studio_ai),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (isFailed) {
+                Icon(
+                    Icons.Filled.ErrorOutline,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(14.dp)
+                        .padding(end = 0.dp),
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            }
+            Text(
+                text = when {
+                    isFailed -> stringResource(R.string.studio_failed_call)
+                    isUser -> stringResource(R.string.studio_you)
+                    else -> stringResource(R.string.studio_ai)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+            if (!isUser && !isFailed && turn.saved) {
+                Text(
+                    text = "• ${stringResource(R.string.studio_saved_badge)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
         Surface(
-            color = if (isUser) MaterialTheme.colorScheme.primaryContainer
-            else MaterialTheme.colorScheme.surfaceVariant,
+            color = container,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(0.94f),
         ) {
             Text(
-                text = turn.text,
+                text = if (isFailed) failedText(turn.text) else turn.text,
                 modifier = Modifier.padding(14.dp),
                 style = MaterialTheme.typography.bodyMedium,
+                color = onContainer,
             )
         }
-        if (!isUser) {
-            Row(modifier = Modifier.padding(top = 4.dp)) {
+        Row(modifier = Modifier.padding(top = 4.dp)) {
+            if (isFailed) {
+                TextButton(onClick = onRegenerate) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text(
+                        stringResource(R.string.action_regenerate),
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+            } else if (!isUser) {
                 TextButton(onClick = onPreview) {
                     Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text(stringResource(R.string.action_preview), modifier = Modifier.padding(start = 4.dp))
+                    Text(
+                        stringResource(R.string.action_preview),
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
                 }
-                TextButton(onClick = {
-                    onSave()
-                    saved = true
-                }) {
+                TextButton(onClick = onSave, enabled = !turn.saved) {
                     Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text(
-                        stringResource(if (saved) R.string.reader_saved_toast else R.string.action_save_chapter),
+                        stringResource(
+                            if (turn.saved) R.string.reader_saved_toast else R.string.action_save_chapter,
+                        ),
                         modifier = Modifier.padding(start = 4.dp),
                     )
                 }
                 TextButton(onClick = onRegenerate) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text(stringResource(R.string.action_regenerate), modifier = Modifier.padding(start = 4.dp))
+                    Text(
+                        stringResource(R.string.action_regenerate),
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
                 }
             }
         }
     }
 }
+
+@Composable
+private fun failedText(raw: String): String =
+    if (raw == "MISSING_API_KEY") {
+        stringResource(R.string.error_no_api_key)
+    } else {
+        stringResource(R.string.error_generic, raw)
+    }
 
 private fun chapterTitle(text: String): String {
     val firstLine = text.trim().lineSequence().firstOrNull()?.trim().orEmpty()

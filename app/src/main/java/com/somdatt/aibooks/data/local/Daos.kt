@@ -3,6 +3,7 @@ package com.somdatt.aibooks.data.local
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
@@ -66,18 +67,57 @@ interface ChatDao {
     @Insert
     suspend fun insert(message: ChatMessageEntity): Long
 
-    @Query("SELECT * FROM chat_messages WHERE bookId = :bookId ORDER BY createdAt ASC")
+    @Query("SELECT * FROM chat_messages WHERE bookId = :bookId ORDER BY createdAt ASC, id ASC")
     fun observeByBook(bookId: Long): Flow<List<ChatMessageEntity>>
 
-    @Query("SELECT * FROM chat_messages WHERE bookId = :bookId ORDER BY createdAt ASC")
+    @Query("SELECT * FROM chat_messages WHERE bookId = :bookId ORDER BY createdAt ASC, id ASC")
     suspend fun byBook(bookId: Long): List<ChatMessageEntity>
 
-    @Query("SELECT * FROM chat_messages WHERE bookId = :bookId AND role = 'assistant' ORDER BY createdAt DESC LIMIT 1")
+    @Query(
+        "SELECT * FROM chat_messages WHERE bookId = :bookId AND role = 'assistant' " +
+            "ORDER BY createdAt DESC, id DESC LIMIT 1",
+    )
     suspend fun lastAssistant(bookId: Long): ChatMessageEntity?
 
-    @Query("UPDATE chat_messages SET text = :text WHERE id = :id")
+    @Query("UPDATE chat_messages SET text = :text, failed = 0 WHERE id = :id")
     suspend fun updateText(id: Long, text: String)
+
+    @Query("UPDATE chat_messages SET saved = 1 WHERE id = :id")
+    suspend fun markSaved(id: Long)
+
+    @Query("DELETE FROM chat_messages WHERE id = :id")
+    suspend fun deleteById(id: Long)
 
     @Query("DELETE FROM chat_messages WHERE bookId = :bookId")
     suspend fun deleteForBook(bookId: Long)
+}
+
+@Dao
+interface ChatDraftDao {
+    @Query("SELECT text FROM chat_drafts WHERE bookId = :bookId")
+    suspend fun draft(bookId: Long): String?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(draft: ChatDraftEntity)
+
+    @Query("DELETE FROM chat_drafts WHERE bookId = :bookId")
+    suspend fun clear(bookId: Long)
+}
+
+@Dao
+interface PresetDao {
+    @Insert
+    suspend fun insert(preset: PresetEntity): Long
+
+    @Update
+    suspend fun update(preset: PresetEntity)
+
+    @Delete
+    suspend fun delete(preset: PresetEntity)
+
+    @Query("SELECT * FROM presets ORDER BY createdAt ASC")
+    fun observeAll(): Flow<List<PresetEntity>>
+
+    @Query("SELECT * FROM presets WHERE id = :id")
+    suspend fun byId(id: Long): PresetEntity?
 }

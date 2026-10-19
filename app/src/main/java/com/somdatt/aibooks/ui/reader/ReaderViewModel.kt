@@ -33,14 +33,6 @@ class ReaderViewModel(
     private val _preview = MutableStateFlow(ReaderHandoff.take())
     val preview: StateFlow<PreviewPayload?> = _preview.asStateFlow()
 
-    private val _busyChapterId = MutableStateFlow<Long?>(null)
-    val busyChapterId: StateFlow<Long?> = _busyChapterId.asStateFlow()
-
-    private val _error = MutableStateFlow<String?>(null)
-    val error: StateFlow<String?> = _error.asStateFlow()
-
-    fun clearError() { _error.value = null }
-
     fun discardPreview() {
         ReaderHandoff.clear()
         _preview.value = null
@@ -55,17 +47,6 @@ class ReaderViewModel(
             ReaderHandoff.clear()
             _preview.value = null
             onSaved(chapterId)
-        }
-    }
-
-    fun generateAudio(chapter: Chapter) {
-        if (_busyChapterId.value != null) return
-        viewModelScope.launch {
-            _busyChapterId.value = chapter.id
-            repo.generateAudio(settings.value, chapter.content, settings.value.ttsVoice.ifBlank { null })
-                .onSuccess { path -> repo.setChapterAudio(chapter.id, path) }
-                .onFailure { _error.value = it.message ?: it.toString() }
-            _busyChapterId.value = null
         }
     }
 

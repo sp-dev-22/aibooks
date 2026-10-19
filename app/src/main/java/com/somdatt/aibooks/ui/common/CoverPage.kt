@@ -69,7 +69,7 @@ fun BookCover(
             .clip(RoundedCornerShape(16.dp))
             .background(Color.Black),
     ) {
-        Canvas(Modifier.fillMaxSize()) { drawCover(style, size) }
+        Canvas(Modifier.fillMaxSize()) { drawCoverDesign(style, size) }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -110,7 +110,7 @@ fun BookCover(
     }
 }
 
-private fun DrawScope.drawCover(style: Int, size: Size) {
+fun DrawScope.drawCoverDesign(style: Int, size: Size) {
     val w = size.width
     val h = size.height
     when (style % 10) {
@@ -253,7 +253,7 @@ private fun DrawScope.drawCover(style: Int, size: Size) {
 @Composable
 fun CoverSwatch(design: CoverDesign, selected: Boolean, modifier: Modifier = Modifier) {
     Box(modifier) {
-        Canvas(Modifier.fillMaxSize()) { drawCover(design.id, size) }
+        Canvas(Modifier.fillMaxSize()) { drawCoverDesign(design.id, size) }
         if (selected) {
             Box(
                 modifier = Modifier

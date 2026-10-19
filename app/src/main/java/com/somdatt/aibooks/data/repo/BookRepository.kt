@@ -1,16 +1,13 @@
 package com.somdatt.aibooks.data.repo
 
-import android.content.Context
-import android.util.Base64
-import com.somdatt.aibooks.data.audio.WavWriter
 import com.somdatt.aibooks.data.local.AppDatabase
 import com.somdatt.aibooks.data.local.BookEntity
 import com.somdatt.aibooks.data.local.ChapterEntity
+import com.somdatt.aibooks.data.local.ChatDraftEntity
 import com.somdatt.aibooks.data.local.ChatMessageEntity
 import com.somdatt.aibooks.data.model.AppSettings
 import com.somdatt.aibooks.data.model.Book
 import com.somdatt.aibooks.data.model.BookSource
-import com.somdatt.aibooks.data.model.BookType
 import com.somdatt.aibooks.data.model.Chapter
 import com.somdatt.aibooks.data.model.ChatTurn
 import com.somdatt.aibooks.data.remote.GContent
@@ -18,24 +15,16 @@ import com.somdatt.aibooks.data.remote.GPart
 import com.somdatt.aibooks.data.remote.GenerateRequest
 import com.somdatt.aibooks.data.remote.GenerationConfig
 import com.somdatt.aibooks.data.remote.GeminiClient
-import com.somdatt.aibooks.data.remote.PrebuiltVoiceConfig
-import com.somdatt.aibooks.data.remote.SpeechConfig
-import com.somdatt.aibooks.data.remote.VoiceConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.util.UUID
 
-class BookRepository(
-    private val context: Context,
-    private val db: AppDatabase,
-) {
+class BookRepository(private val db: AppDatabase) {
     private val bookDao = db.bookDao()
     private val chapterDao = db.chapterDao()
     private val chatDao = db.chatDao()
+    private val draftDao = db.chatDraftDao()
     private val service = GeminiClient.service
 
     // ---------------------------------------------------------------- queries
@@ -64,7 +53,6 @@ class BookRepository(
 
     suspend fun createBook(
         title: String,
-        type: BookType,
         coverStyle: Int,
         language: String,
         source: BookSource = BookSource.AI,
@@ -75,7 +63,6 @@ class BookRepository(
                 title = title.ifBlank { "Untitled" },
                 author = "",
                 description = "",
-                type = type.name,
                 source = source.name,
                 coverStyle = coverStyle,
                 language = language,
@@ -101,20 +88,15 @@ class BookRepository(
         bookDao.update(book.copy(coverStyle = style, updatedAt = System.currentTimeMillis()))
     }
 
-    suspend fun setType(id: Long, type: BookType) {
-        val book = bookDao.byId(id) ?: return
-        bookDao.update(book.copy(type = type.name, updatedAt = System.currentTimeMillis()))
-    }
-
     suspend fun setInLibrary(id: Long, value: Boolean) {
         val book = bookDao.byId(id) ?: return
         bookDao.update(book.copy(inLibrary = value, updatedAt = System.currentTimeMillis()))
     }
 
     suspend fun deleteBook(id: Long) {
-        chapters(id).forEach { it.audioPath?.let(::deleteFileQuietly) }
         chapterDao.deleteForBook(id)
         chatDao.deleteForBook(id)
+        draftDao.clear(id)
         bookDao.byId(id)?.let { bookDao.delete(it) }
     }
 
@@ -126,7 +108,6 @@ class BookRepository(
                 position = position,
                 title = title,
                 content = content,
-                audioPath = null,
                 createdAt = System.currentTimeMillis(),
             ),
         )
@@ -142,39 +123,73 @@ class BookRepository(
     }
 
     suspend fun deleteChapter(chapterId: Long) {
-        val chapter = chapterDao.byId(chapterId) ?: return
-        chapter.audioPath?.let(::deleteFileQuietly)
-        chapterDao.delete(chapter)
-    }
-
-    suspend fun setChapterAudio(chapterId: Long, path: String) {
-        val chapter = chapterDao.byId(chapterId) ?: return
-        chapterDao.update(chapter.copy(audioPath = path))
+        chapterDao.byId(chapterId)?.let { chapterDao.delete(it) }
     }
 
     // ------------------------------------------------------------------- chat
 
     fun observeChat(bookId: Long): Flow<List<ChatTurn>> =
-        chatDao.observeByBook(bookId).map { list -> list.map { ChatTurn(it.role, it.text) } }
+        chatDao.observeByBook(bookId).map { list -> list.map(ChatMessageEntity::toModel) }
 
     suspend fun chatHistory(bookId: Long): List<ChatTurn> =
-        chatDao.byBook(bookId).map { ChatTurn(it.role, it.text) }
+        chatDao.byBook(bookId).map(ChatMessageEntity::toModel)
+
+    suspend fun appendMessage(
+        bookId: Long,
+        role: String,
+        text: String,
+        failed: Boolean = false,
+    ): Long = chatDao.insert(
+        ChatMessageEntity(
+            bookId = bookId,
+            role = role,
+            text = text,
+            createdAt = System.currentTimeMillis(),
+            failed = failed,
+            saved = false,
+        ),
+    )
+
+    suspend fun markMessageSaved(messageId: Long) = chatDao.markSaved(messageId)
+
+    suspend fun deleteMessage(messageId: Long) = chatDao.deleteById(messageId)
+
+    suspend fun clearChat(bookId: Long) = chatDao.deleteForBook(bookId)
 
     /** The most recent user prompt, used when regenerating a reply. */
     suspend fun lastUserPrompt(bookId: Long): String? =
-        chatDao.byBook(bookId).lastOrNull { it.role == "user" }?.text
+        chatDao.byBook(bookId).lastOrNull { it.role == ChatTurn.ROLE_USER }?.text
 
     /** Everything before the last user prompt, so a regenerate does not duplicate it. */
     suspend fun historyBeforeLastPrompt(bookId: Long): List<ChatTurn> {
         val all = chatDao.byBook(bookId)
-        val index = all.indexOfLast { it.role == "user" }
+        val index = all.indexOfLast { it.role == ChatTurn.ROLE_USER }
         if (index <= 0) return emptyList()
-        return all.subList(0, index).map { ChatTurn(it.role, it.text) }
+        return all.subList(0, index).map(ChatMessageEntity::toModel)
     }
 
-    suspend fun replaceLastAssistant(bookId: Long, text: String) {
-        chatDao.lastAssistant(bookId)?.let { chatDao.updateText(it.id, text) }
+    /**
+     * Replaces the newest reply with a fresh one. If the previous attempt
+     * failed, its error bubble is turned back into a normal reply.
+     */
+    suspend fun upsertLastAssistant(bookId: Long, text: String) {
+        val last = chatDao.lastAssistant(bookId)
+        if (last == null) {
+            appendMessage(bookId, ChatTurn.ROLE_AI, text)
+        } else {
+            chatDao.updateText(last.id, text)
+        }
     }
+
+    // ----------------------------------------------------------------- drafts
+
+    suspend fun draft(bookId: Long): String = draftDao.draft(bookId).orEmpty()
+
+    suspend fun saveDraft(bookId: Long, text: String) {
+        if (text.isEmpty()) draftDao.clear(bookId) else draftDao.upsert(ChatDraftEntity(bookId, text))
+    }
+
+    suspend fun clearDraft(bookId: Long) = draftDao.clear(bookId)
 
     /** Flattens a saved book's chapters into a context block for the model. */
     suspend fun bookContext(bookId: Long, limit: Int = 12_000): String {
@@ -191,17 +206,6 @@ class BookRepository(
         return if (body.length > limit) body.take(limit) + "\n…(truncated)" else body
     }
 
-    suspend fun appendMessage(bookId: Long, role: String, text: String) {
-        chatDao.insert(
-            ChatMessageEntity(
-                bookId = bookId,
-                role = role,
-                text = text,
-                createdAt = System.currentTimeMillis(),
-            ),
-        )
-    }
-
     // --------------------------------------------------------------- Gemini IO
 
     suspend fun generateText(
@@ -215,7 +219,7 @@ class BookRepository(
 
             val contents = mutableListOf<GContent>()
             history.takeLast(12).forEach { turn ->
-                val role = if (turn.role == "assistant") "model" else "user"
+                val role = if (turn.role == ChatTurn.ROLE_AI) "model" else "user"
                 contents += GContent(role = role, parts = listOf(GPart(text = turn.text)))
             }
 
@@ -260,88 +264,6 @@ class BookRepository(
         }
     }
 
-    suspend fun generateAudio(
-        settings: AppSettings,
-        text: String,
-        voiceName: String?,
-    ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            require(settings.apiKey.isNotBlank()) { "MISSING_API_KEY" }
-            require(text.isNotBlank()) { "There is no text to narrate" }
-
-            val voice = voiceName ?: "Kore"
-            val pieces = splitForSpeech(text)
-            val pcm = ByteArrayOutputStream()
-            var sampleRate = 24_000
-
-            pieces.forEach { piece ->
-                val response = service.generateContent(
-                    model = settings.audioModel,
-                    apiKey = settings.apiKey,
-                    body = GenerateRequest(
-                        contents = listOf(GContent(parts = listOf(GPart(text = piece)))),
-                        generationConfig = GenerationConfig(
-                            responseModalities = listOf("AUDIO"),
-                            speechConfig = SpeechConfig(
-                                voiceConfig = VoiceConfig(
-                                    prebuiltVoiceConfig = PrebuiltVoiceConfig(voiceName = voice),
-                                ),
-                            ),
-                        ),
-                    ),
-                )
-                val inline = response.candidates?.firstOrNull()?.content?.parts
-                    ?.firstNotNullOfOrNull { it.inlineData }
-                    ?: error("No audio returned by Gemini")
-                sampleRate = WavWriter.sampleRateFromMime(inline.mimeType)
-                pcm.write(Base64.decode(inline.data, Base64.DEFAULT))
-            }
-
-            val dir = File(context.filesDir, "audio").apply { mkdirs() }
-            val file = File(dir, "chapter_${UUID.randomUUID()}.wav")
-            WavWriter.writePcmAsWav(file, pcm.toByteArray(), sampleRate)
-            file.absolutePath
-        }
-    }
-
-    /**
-     * TTS models accept at most 8192 input tokens, so a long chapter is
-     * narrated in sentence-sized pieces and the returned audio is joined
-     * into a single WAV.
-     */
-    private fun splitForSpeech(text: String, maxChars: Int = 2_800): List<String> {
-        val normalized = text.replace("\r\n", "\n").trim()
-        if (normalized.isEmpty()) return emptyList()
-        if (normalized.length <= maxChars) return listOf(normalized)
-
-        val chunks = mutableListOf<String>()
-        val current = StringBuilder()
-
-        fun flush() {
-            if (current.isNotBlank()) chunks += current.toString().trim()
-            current.setLength(0)
-        }
-
-        normalized.split(Regex("(?<=[.!?।])\\s+")).forEach { sentence ->
-            when {
-                sentence.length > maxChars -> {
-                    flush()
-                    sentence.chunked(maxChars).forEach { piece -> chunks += piece.trim() }
-                }
-                current.length + sentence.length + 1 > maxChars -> {
-                    flush()
-                    current.append(sentence)
-                }
-                else -> {
-                    if (current.isNotEmpty()) current.append(' ')
-                    current.append(sentence)
-                }
-            }
-        }
-        flush()
-        return chunks.filter { it.isNotBlank() }
-    }
-
     suspend fun generateTitle(settings: AppSettings, prompt: String): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -369,10 +291,6 @@ class BookRepository(
                     ?: error("Empty response from Gemini")
             }
         }
-
-    private fun deleteFileQuietly(path: String) {
-        runCatching { File(path).takeIf { it.exists() }?.delete() }
-    }
 }
 
 private fun BookEntity.toModel() = Book(
@@ -380,7 +298,6 @@ private fun BookEntity.toModel() = Book(
     title = title,
     author = author,
     description = description,
-    type = runCatching { BookType.valueOf(type) }.getOrDefault(BookType.EBOOK),
     source = runCatching { BookSource.valueOf(source) }.getOrDefault(BookSource.AI),
     coverStyle = coverStyle,
     language = language,
@@ -395,6 +312,14 @@ private fun ChapterEntity.toModel() = Chapter(
     position = position,
     title = title,
     content = content,
-    audioPath = audioPath,
+    createdAt = createdAt,
+)
+
+private fun ChatMessageEntity.toModel() = ChatTurn(
+    id = id,
+    role = role,
+    text = text,
+    failed = failed,
+    saved = saved,
     createdAt = createdAt,
 )

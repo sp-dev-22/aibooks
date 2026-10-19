@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.somdatt.aibooks.data.model.AppSettings
+import com.somdatt.aibooks.data.model.Preset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -17,16 +18,15 @@ private val Context.settingsStore by preferencesDataStore(name = "aibooks_settin
 class SettingsRepository(private val context: Context) {
 
     private companion object {
+        /** Values written by an older build, mapped to their replacement. */
         val LEGACY_MODELS = mapOf(
             "gemini-2.5-flash" to "gemini-3.8-flash",
-            "gemini-2.5-flash-preview-tts" to "gemini-3.8-flash-tts",
         )
     }
 
     private object Keys {
         val apiKey = stringPreferencesKey("api_key")
         val textModel = stringPreferencesKey("text_model")
-        val audioModel = stringPreferencesKey("audio_model")
         val systemPrompt = stringPreferencesKey("system_prompt")
         val contentLanguage = stringPreferencesKey("content_language")
         val region = stringPreferencesKey("region")
@@ -41,7 +41,6 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setApiKey(value: String) = edit { it[Keys.apiKey] = value }
     suspend fun setTextModel(value: String) = edit { it[Keys.textModel] = value }
-    suspend fun setAudioModel(value: String) = edit { it[Keys.audioModel] = value }
     suspend fun setSystemPrompt(value: String) = edit { it[Keys.systemPrompt] = value }
     suspend fun setContentLanguage(value: String) = edit { it[Keys.contentLanguage] = value }
     suspend fun setRegion(value: String) = edit { it[Keys.region] = value }
@@ -51,15 +50,19 @@ class SettingsRepository(private val context: Context) {
     suspend fun setTtsVoice(value: String) = edit { it[Keys.ttsVoice] = value }
     suspend fun setSpeechSpeed(value: Float) = edit { it[Keys.speechSpeed] = value }
 
+    /** Writes every field a preset covers, in one go. */
+    suspend fun applyPreset(preset: Preset) = edit {
+        it[Keys.apiKey] = preset.apiKey
+        it[Keys.textModel] = preset.textModel
+        it[Keys.systemPrompt] = preset.systemPrompt
+        it[Keys.contentLanguage] = preset.contentLanguage
+        it[Keys.region] = preset.region
+    }
+
     private suspend fun edit(block: (MutablePreferences) -> Unit) {
         context.settingsStore.edit { block(it) }
     }
 
-    /**
-     * A value written by an older build is upgraded to its current
-     * replacement, so installing this version does not leave the app
-     * pointing at a retired model name.
-     */
     private fun migrateModel(stored: String?, fallback: String): String {
         if (stored.isNullOrBlank()) return fallback
         return LEGACY_MODELS[stored] ?: stored
@@ -70,7 +73,6 @@ class SettingsRepository(private val context: Context) {
         return AppSettings(
             apiKey = this[Keys.apiKey] ?: defaults.apiKey,
             textModel = migrateModel(this[Keys.textModel], defaults.textModel),
-            audioModel = migrateModel(this[Keys.audioModel], defaults.audioModel),
             systemPrompt = this[Keys.systemPrompt] ?: defaults.systemPrompt,
             contentLanguage = this[Keys.contentLanguage] ?: defaults.contentLanguage,
             region = this[Keys.region] ?: defaults.region,
