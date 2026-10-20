@@ -107,7 +107,7 @@ object PdfExporter {
             Paint().apply {
                 shader = LinearGradient(
                     0f, 0f, PAGE_WIDTH.toFloat(), PAGE_HEIGHT.toFloat(),
-                    design.coverFrom, design.coverTo, Shader.TileMode.CLAMP,
+                    design.coverFrom.toInt(), design.coverTo.toInt(), Shader.TileMode.CLAMP,
                 )
             },
         )
@@ -129,7 +129,7 @@ object PdfExporter {
             MARGIN,
             MARGIN + 6f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = design.coverTextColor
+                color = design.coverTextColor.toInt()
                 textSize = 10f
                 letterSpacing = 0.3f
             },
@@ -137,7 +137,7 @@ object PdfExporter {
 
         val title = book.title.ifBlank { "Untitled" }
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = design.coverTextColor
+            color = design.coverTextColor.toInt()
             textSize = 34f
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
         }

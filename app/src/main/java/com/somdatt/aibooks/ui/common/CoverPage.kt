@@ -40,9 +40,9 @@ data class CoverDesign(
     val name: String,
     val textColor: Color,
     /** ARGB colours for drawing the cover outside Compose, e.g. into a PDF. */
-    val coverFrom: Int,
-    val coverTo: Int,
-    val coverTextColor: Int,
+    val coverFrom: Long,
+    val coverTo: Long,
+    val coverTextColor: Long,
 )
 
 object CoverStyles {
