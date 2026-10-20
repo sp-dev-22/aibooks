@@ -35,28 +35,38 @@ import kotlin.math.sin
  * double as reader backgrounds. Each style is a deterministic composition of
  * gradients and shapes, so a cover looks identical every time it is drawn.
  */
-data class CoverDesign(val id: Int, val name: String, val textColor: Color)
+data class CoverDesign(
+    val id: Int,
+    val name: String,
+    val textColor: Color,
+    /** ARGB colours for drawing the cover outside Compose, e.g. into a PDF. */
+    val coverFrom: Int,
+    val coverTo: Int,
+    val coverTextColor: Int,
+)
 
 object CoverStyles {
 
     val all: List<CoverDesign> = listOf(
-        CoverDesign(0, "Violet Dusk", Color.White),
-        CoverDesign(1, "Teal Tide", Color(0xFFEAFBF8)),
-        CoverDesign(2, "Amber Sun", Color(0xFF3B2408)),
-        CoverDesign(3, "Ink Press", Color(0xFFF3EDE1)),
-        CoverDesign(4, "Linen", Color(0xFF4A3A28)),
-        CoverDesign(5, "Fern", Color(0xFFE6F7E9)),
-        CoverDesign(6, "Circuit", Color(0xFFA8FFE4)),
-        CoverDesign(7, "Rose Quartz", Color.White),
-        CoverDesign(8, "Deep Ocean", Color(0xFFDDF3FF)),
-        CoverDesign(9, "Slate Geo", Color(0xFFF1F4FA)),
-        CoverDesign(10, "Mocha", Color(0xFFF6E9D8)),
-        CoverDesign(11, "Aurora", Color(0xFFD9FFF4)),
+        CoverDesign(0, "Violet Dusk", Color.White, 0xFF8A63FF, 0xFF1B1035, 0xFFFFFFFF),
+        CoverDesign(1, "Teal Tide", Color(0xFFEAFBF8), 0xFF0C6E68, 0xFF04302E, 0xFFEAFBF8),
+        CoverDesign(2, "Amber Sun", Color(0xFF3B2408), 0xFFFFB85C, 0xFFE07A2B, 0xFF3B2408),
+        CoverDesign(3, "Ink Press", Color(0xFFF3EDE1), 0xFF1A191D, 0xFF121114, 0xFFF3EDE1),
+        CoverDesign(4, "Linen", Color(0xFF4A3A28), 0xFFFBF3E2, 0xFFE0CDAE, 0xFF4A3A28),
+        CoverDesign(5, "Fern", Color(0xFFE6F7E9), 0xFF2E7D57, 0xFF0B3A29, 0xFFE6F7E9),
+        CoverDesign(6, "Circuit", Color(0xFFA8FFE4), 0xFF0F1520, 0xFF080B12, 0xFFA8FFE4),
+        CoverDesign(7, "Rose Quartz", Color.White, 0xFFFF8FC0, 0xFF6B2FA8, 0xFFFFFFFF),
+        CoverDesign(8, "Deep Ocean", Color(0xFFDDF3FF), 0xFF0A5C8C, 0xFF02203A, 0xFFDDF3FF),
+        CoverDesign(9, "Slate Geo", Color(0xFFF1F4FA), 0xFF414B60, 0xFF232A38, 0xFFF1F4FA),
+        CoverDesign(10, "Mocha", Color(0xFFF6E9D8), 0xFF7A5A41, 0xFF3A2A20, 0xFFF6E9D8),
+        CoverDesign(11, "Aurora", Color(0xFFD9FFF4), 0xFF123B4F, 0xFF2A1E4A, 0xFFD9FFF4),
     )
 
     fun name(id: Int): String = all.firstOrNull { it.id == id }?.name ?: all[0].name
 
     fun textColor(id: Int): Color = all.firstOrNull { it.id == id }?.textColor ?: Color.White
+
+    fun byId(id: Int): CoverDesign = all.firstOrNull { it.id == id } ?: all[0]
 }
 
 @Composable

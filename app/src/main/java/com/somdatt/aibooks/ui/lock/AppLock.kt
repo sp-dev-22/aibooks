@@ -16,12 +16,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.somdatt.aibooks.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,7 +52,24 @@ object AppLock {
     private val _locked = MutableStateFlow(true)
     val locked: StateFlow<Boolean> = _locked.asStateFlow()
 
-    fun lock() { _locked.value = true }
+    /**
+     * Opening a system file picker pauses the activity, which would normally
+     * re-arm the lock. The next lock is skipped so returning from the picker
+     * does not demand a fresh unlock.
+     */
+    @Volatile
+    private var skipNext = false
+
+    fun skipNextLock() { skipNext = true }
+
+    fun lock() {
+        if (skipNext) {
+            skipNext = false
+            return
+        }
+        _locked.value = true
+    }
+
     fun unlock() { _locked.value = false }
 }
 
@@ -67,6 +88,8 @@ fun AppLockGate(enabled: Boolean, content: @Composable () -> Unit) {
 private fun LockScreen() {
     val context = LocalContext.current
     val activity = context as? FragmentActivity
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     var message by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
 
@@ -140,7 +163,19 @@ private fun LockScreen() {
         }
     }
 
-    LaunchedEffect(Unit) { authenticate() }
+    // Retry every time the screen comes back to us. Locking the phone while
+    // the prompt is up cancels it without a callback, which used to leave the
+    // screen stuck; re-running on resume fixes that.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && AppLock.locked.value) {
+                working = false
+                authenticate()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(
@@ -168,9 +203,17 @@ private fun LockScreen() {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 8.dp),
             )
+            if (working) {
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .padding(top = 20.dp)
+                        .size(24.dp),
+                    strokeWidth = 2.dp,
+                )
+            }
+            // Never disabled: a cancelled prompt must always be retryable.
             Button(
                 onClick = { authenticate() },
-                enabled = !working,
                 modifier = Modifier.padding(top = 24.dp),
             ) {
                 Text(stringResource(R.string.app_lock_unlock))

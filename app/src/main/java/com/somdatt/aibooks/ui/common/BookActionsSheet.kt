@@ -1,5 +1,8 @@
 package com.somdatt.aibooks.ui.common
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +15,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.OpenInNew
@@ -33,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +47,9 @@ import androidx.compose.ui.unit.dp
 import com.somdatt.aibooks.R
 import com.somdatt.aibooks.data.model.Book
 import com.somdatt.aibooks.di.AppContainer
+import com.somdatt.aibooks.ui.lock.AppLock
+import com.somdatt.aibooks.util.Documents
+import com.somdatt.aibooks.util.PdfExporter
 import kotlinx.coroutines.launch
 
 /**
@@ -60,7 +69,10 @@ fun BookActionsSheet(
     val messages by container.books.observeChat(book.id).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
 
+    val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
+    var backupRequested by remember { mutableStateOf(false) }
+    var pdfRequested by remember { mutableStateOf(false) }
     var settingPin by remember { mutableStateOf(false) }
     var openingLocked by remember { mutableStateOf(false) }
     var removingLock by remember { mutableStateOf(false) }
@@ -69,6 +81,48 @@ fun BookActionsSheet(
 
     val failed = messages.count { it.failed }
     val unsaved = messages.count { !it.isUser && !it.failed && !it.saved }
+
+    // Kept outside the sheet body so a result is never delivered to a
+    // composition that has already gone away.
+    val jsonSaver = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val wanted = backupRequested
+        backupRequested = false
+        if (uri != null && wanted) {
+            scope.launch {
+                val json = container.backup.exportBook(book.id)
+                val saved = json != null && Documents.writeText(context, uri, json)
+                Toast.makeText(
+                    context,
+                    context.getString(if (saved) R.string.book_backup_done else R.string.backup_failed),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                onDismiss()
+            }
+        }
+    }
+
+    val pdfSaver = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf"),
+    ) { uri ->
+        val wanted = pdfRequested
+        pdfRequested = false
+        if (uri != null && wanted) {
+            scope.launch {
+                val chapters = container.books.chapters(book.id)
+                val saved = Documents.write(context, uri) {
+                    PdfExporter.export(book, chapters, it)
+                }
+                Toast.makeText(
+                    context,
+                    context.getString(if (saved) R.string.book_pdf_done else R.string.backup_failed),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                onDismiss()
+            }
+        }
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(bottom = 24.dp)) {
@@ -141,6 +195,24 @@ fun BookActionsSheet(
                     if (locked) R.string.book_actions_unlock else R.string.book_actions_lock,
                 ),
                 onClick = { if (locked) removingLock = true else settingPin = true },
+            )
+            SheetAction(
+                icon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
+                label = stringResource(R.string.book_actions_backup),
+                onClick = {
+                    AppLock.skipNextLock()
+                    backupRequested = true
+                    jsonSaver.launch("${book.title}.json")
+                },
+            )
+            SheetAction(
+                icon = { Icon(Icons.Filled.PictureAsPdf, contentDescription = null) },
+                label = stringResource(R.string.book_actions_pdf),
+                onClick = {
+                    AppLock.skipNextLock()
+                    pdfRequested = true
+                    pdfSaver.launch("${book.title}.pdf")
+                },
             )
             SheetAction(
                 icon = {

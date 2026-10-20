@@ -1,6 +1,8 @@
 package com.somdatt.aibooks.ui.settings
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -39,6 +42,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +58,10 @@ import com.somdatt.aibooks.R
 import com.somdatt.aibooks.data.model.Preset
 import com.somdatt.aibooks.di.AppContainer
 import com.somdatt.aibooks.ui.common.ScreenHeader
+import com.somdatt.aibooks.ui.lock.AppLock
+import com.somdatt.aibooks.util.Documents
 import com.somdatt.aibooks.util.Locales
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -66,6 +73,7 @@ fun SettingsScreen(container: AppContainer) {
     val presets by vm.presets.collectAsState()
     val toast by vm.toast.collectAsState()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     var showSavePreset by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<Preset?>(null) }
@@ -80,6 +88,55 @@ fun SettingsScreen(container: AppContainer) {
         }
         Toast.makeText(context, context.getString(text), Toast.LENGTH_SHORT).show()
         vm.consumeToast()
+    }
+
+    val backupSaver = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val json = container.backup.exportEverything()
+                val saved = Documents.writeText(context, uri, json)
+                Toast.makeText(
+                    context,
+                    context.getString(if (saved) R.string.backup_done else R.string.backup_failed),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    val backupOpener = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val text = Documents.readText(context, uri)
+                val result = runCatching { container.backup.restore(text.orEmpty()) }
+                result.fold(
+                    onSuccess = { summary ->
+                        vm.reload()
+                        Toast.makeText(
+                            context,
+                            context.getString(
+                                R.string.restore_done,
+                                summary.books,
+                                summary.chapters,
+                                summary.messages,
+                            ),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    },
+                    onFailure = {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.restore_failed),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    },
+                )
+            }
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -221,6 +278,40 @@ fun SettingsScreen(container: AppContainer) {
                 Switch(
                     checked = current.appLock,
                     onCheckedChange = { vm.setAppLock(it) },
+                )
+            }
+
+            SectionLabel(stringResource(R.string.settings_backup_section))
+
+            Text(
+                stringResource(R.string.settings_backup_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = {
+                    AppLock.skipNextLock()
+                    backupSaver.launch("AiBooks-backup.json")
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(
+                    stringResource(R.string.settings_backup_all),
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+            OutlinedButton(
+                onClick = {
+                    AppLock.skipNextLock()
+                    backupOpener.launch(arrayOf("application/json", "text/plain", "*/*"))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(
+                    stringResource(R.string.settings_restore),
+                    modifier = Modifier.padding(start = 8.dp),
                 )
             }
 

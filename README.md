@@ -72,6 +72,17 @@ Built with Kotlin, Jetpack Compose, Room and the Gemini REST API.
 - A failed Gemini call explains itself in plain words — what went wrong, what
   to check, and the server's own message — instead of a bare status code.
 
+**Backup & restore**
+- **Settings → Backup & restore** writes every book, chapter, chat history,
+  preset and setting to one JSON file, and restores it again. Restored books
+  are always added as new copies, so nothing existing is overwritten.
+- Any single book can be backed up on its own from its long-press menu.
+
+**PDF export**
+- Long-press a book and choose **Export as PDF**. The PDF gets a drawn cover
+  page in that book's cover colours, then every chapter, paginated, as real
+  selectable text.
+
 **Presets**
 - Save the API key, model name, system prompt, language and region as a named
   preset, and switch between them at any time. The edit button opens every
@@ -95,7 +106,20 @@ Default model: `gemini-3.8-flash`. It is editable in Settings.
 ## Build
 
 The APK is built automatically by GitHub Actions on every push to `main`
-(workflow: *Build APK*). Download the artifact named **AiBooks-debug-apk**.
+(workflow: *Build APK*). Download the artifact named **AiBooks-apk**, which
+contains a signed release build and a debug build.
+
+### Signing
+
+Every build is signed with one key, kept in the repository's Actions secrets
+(`SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`,
+`SIGNING_KEY_PASSWORD`) and restored by the workflow. That is what lets a new
+APK install over the previous one. Without it, each run would generate a
+throwaway debug key and Android would refuse the update.
+
+The key is deliberately **not** committed to the repository. GitHub secrets
+cannot be read back once written, so keep your own copy somewhere safe — if
+the secret is ever lost, a new key means one more uninstall-and-reinstall.
 
 Locally:
 

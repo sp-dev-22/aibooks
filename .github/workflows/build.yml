@@ -34,15 +34,35 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
+      # The signing key lives in repository secrets, so every build shares one
+      # signature and a new APK can be installed over the previous one.
+      - name: Restore signing key
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/aibooks-signing.p12"
+            echo "Signing key restored."
+          else
+            echo "::warning::SIGNING_KEYSTORE_BASE64 is not set; the APK will be signed with a throwaway debug key."
+          fi
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Build APKs
+        env:
+          AIBOOKS_KEYSTORE: ${{ runner.temp }}/aibooks-signing.p12
+          AIBOOKS_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          AIBOOKS_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          AIBOOKS_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease assembleDebug --stacktrace
 
-      - name: Upload APK
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: AiBooks-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: AiBooks-apk
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/debug/*.apk
           if-no-files-found: error

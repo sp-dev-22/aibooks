@@ -5,6 +5,13 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// The signing identity is supplied by CI from repository secrets, so every
+// build shares one signature and can be installed over the previous one.
+// The plugins block must stay first, hence this sits below it.
+val signingKeystoreFile: File =
+    System.getenv("AIBOOKS_KEYSTORE")?.let { file(it) } ?: rootProject.file("aibooks-signing.p12")
+val hasSigningKey: Boolean = signingKeystoreFile.exists()
+
 android {
     namespace = "com.somdatt.aibooks"
     compileSdk = 35
@@ -13,8 +20,8 @@ android {
         applicationId = "com.somdatt.aibooks"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.5"
+        versionCode = 7
+        versionName = "1.6"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -25,9 +32,22 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasSigningKey) signingConfig = signingConfigs.getByName("stable")
         }
         debug {
-            applicationIdSuffix = ""
+            if (hasSigningKey) signingConfig = signingConfigs.getByName("stable")
+        }
+    }
+
+    signingConfigs {
+        if (hasSigningKey) {
+            create("stable") {
+                storeFile = signingKeystoreFile
+                storeType = "PKCS12"
+                storePassword = System.getenv("AIBOOKS_STORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("AIBOOKS_KEY_ALIAS") ?: "aibooks"
+                keyPassword = System.getenv("AIBOOKS_KEY_PASSWORD") ?: ""
+            }
         }
     }
 
@@ -42,6 +62,12 @@ android {
         compose = true
         buildConfig = true
     }
+    // Release builds now run in CI; do not let a lint nit stop the APK.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"

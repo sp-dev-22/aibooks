@@ -13,31 +13,11 @@ data class GContent(
 
 data class GPart(
     val text: String? = null,
-    val inlineData: InlineData? = null,
-)
-
-data class InlineData(
-    val mimeType: String,
-    val data: String,
 )
 
 data class GenerationConfig(
     val temperature: Float? = null,
     val maxOutputTokens: Int? = null,
-    val responseModalities: List<String>? = null,
-    val speechConfig: SpeechConfig? = null,
-)
-
-data class SpeechConfig(
-    val voiceConfig: VoiceConfig? = null,
-)
-
-data class VoiceConfig(
-    val prebuiltVoiceConfig: PrebuiltVoiceConfig? = null,
-)
-
-data class PrebuiltVoiceConfig(
-    val voiceName: String? = null,
 )
 
 data class GenerateResponse(

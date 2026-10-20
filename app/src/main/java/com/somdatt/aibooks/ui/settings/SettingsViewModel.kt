@@ -71,6 +71,24 @@ class SettingsViewModel(
 
     fun consumeToast() { _toast.value = null }
 
+    /** Re-reads the stored settings, e.g. after a restore replaced them. */
+    fun reload() {
+        viewModelScope.launch {
+            val stored = repo.settings.first()
+            _form.value = SettingsForm(
+                apiKey = stored.apiKey,
+                textModel = stored.textModel,
+                systemPrompt = stored.systemPrompt,
+                contentLanguage = stored.contentLanguage,
+                region = stored.region,
+                ttsVoice = stored.ttsVoice,
+                fontSize = stored.fontSize,
+                uiLanguage = stored.uiLanguage,
+                appLock = stored.appLock,
+            )
+        }
+    }
+
     /** Takes effect at once, so the user sees the lock on the next return. */
     fun setAppLock(enabled: Boolean) {
         edit { it.copy(appLock = enabled) }

@@ -125,4 +125,16 @@
     <string name="app_lock_unavailable">No screen lock is set on this device. Add a PIN, pattern or fingerprint in Android Settings first.</string>
     <string name="tts_no_engine">No text-to-speech engine is available on this device. Install or enable one in Android Settings, then try again.</string>
     <string name="tts_speak_failed">The text-to-speech engine refused to speak. Check the language and voice in Settings, then try again.</string>
+    <string name="settings_backup_section">Backup &amp; restore</string>
+    <string name="settings_backup_help">Saves your books, chapters, chat history, presets and settings to one file. Restoring always adds books as new copies.</string>
+    <string name="settings_backup_all">Back up everything</string>
+    <string name="settings_restore">Restore from a backup</string>
+    <string name="backup_done">Backup saved</string>
+    <string name="backup_failed">Could not write that file</string>
+    <string name="restore_done">Restored %1$d books, %2$d chapters and %3$d messages</string>
+    <string name="restore_failed">That file could not be restored</string>
+    <string name="book_actions_backup">Back up this book</string>
+    <string name="book_actions_pdf">Export as PDF</string>
+    <string name="book_backup_done">Book backed up</string>
+    <string name="book_pdf_done">PDF saved</string>
 </resources>
