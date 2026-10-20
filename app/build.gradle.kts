@@ -25,6 +25,20 @@ android {
         vectorDrawables { useSupportLibrary = true }
     }
 
+    // Declared before buildTypes: the DSL runs top to bottom, so the config
+    // has to exist by the time the build types refer to it.
+    signingConfigs {
+        if (hasSigningKey) {
+            create("stable") {
+                storeFile = signingKeystoreFile
+                storeType = "PKCS12"
+                storePassword = System.getenv("AIBOOKS_STORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("AIBOOKS_KEY_ALIAS") ?: "aibooks"
+                keyPassword = System.getenv("AIBOOKS_KEY_PASSWORD") ?: ""
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -36,18 +50,6 @@ android {
         }
         debug {
             if (hasSigningKey) signingConfig = signingConfigs.getByName("stable")
-        }
-    }
-
-    signingConfigs {
-        if (hasSigningKey) {
-            create("stable") {
-                storeFile = signingKeystoreFile
-                storeType = "PKCS12"
-                storePassword = System.getenv("AIBOOKS_STORE_PASSWORD") ?: ""
-                keyAlias = System.getenv("AIBOOKS_KEY_ALIAS") ?: "aibooks"
-                keyPassword = System.getenv("AIBOOKS_KEY_PASSWORD") ?: ""
-            }
         }
     }
 
