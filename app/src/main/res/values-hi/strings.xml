@@ -123,4 +123,6 @@
     <string name="app_lock_unlock">अनलॉक करें</string>
     <string name="app_lock_cancelled">अनलॉक रद्द हुआ</string>
     <string name="app_lock_unavailable">इस डिवाइस पर कोई स्क्रीन लॉक सेट नहीं है। पहले Android सेटिंग्स में PIN, पैटर्न या फिंगरप्रिंट जोड़ें।</string>
+    <string name="tts_no_engine">इस डिवाइस पर कोई text-to-speech इंजन उपलब्ध नहीं है। Android सेटिंग्स में एक इंस्टॉल या चालू करें, फिर दोबारा कोशिश करें।</string>
+    <string name="tts_speak_failed">text-to-speech इंजन ने बोलने से इनकार कर दिया। सेटिंग्स में भाषा और आवाज़ जाँचें, फिर दोबारा कोशिश करें।</string>
 </resources>

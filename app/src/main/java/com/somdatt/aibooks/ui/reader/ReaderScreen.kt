@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,6 +73,7 @@ import com.somdatt.aibooks.R
 import com.somdatt.aibooks.data.model.Chapter
 import com.somdatt.aibooks.di.AppContainer
 import com.somdatt.aibooks.playback.SpeechChunker
+import com.somdatt.aibooks.playback.TtsEngine
 import com.somdatt.aibooks.playback.TtsController
 import com.somdatt.aibooks.playback.TtsService
 import com.somdatt.aibooks.ui.common.ReaderSurface
@@ -95,6 +97,7 @@ fun ReaderScreen(
     val edit by vm.edit.collectAsState()
     val bookmark by vm.bookmark.collectAsState()
     val ttsState by TtsController.state.collectAsState()
+    val ttsError by TtsController.error.collectAsState()
 
     var chapterIndex by rememberSaveable { mutableIntStateOf(0) }
     var page by rememberSaveable { mutableIntStateOf(0) }
@@ -104,6 +107,10 @@ fun ReaderScreen(
     var pendingChapterDelete by remember { mutableStateOf<Chapter?>(null) }
 
     val theme = ReaderThemes.byId(settings.readerTheme)
+
+    // Bind to the speech engine while the reader is open, so the first tap
+    // on Read aloud starts speaking straight away.
+    LaunchedEffect(Unit) { TtsEngine.warmUp(context) }
 
     // Any chapter handed over from the chat is consumed once and never again.
     DisposableEffect(Unit) {
@@ -189,6 +196,24 @@ fun ReaderScreen(
                     }
                 },
             )
+
+            if (ttsError != null) {
+                Surface(color = MaterialTheme.colorScheme.errorContainer) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            ttsError.orEmpty(),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
 
             if (chapter == null || chunks.isEmpty()) {
                 Box(

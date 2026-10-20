@@ -39,6 +39,16 @@ Built with Kotlin, Jetpack Compose, Room and the Gemini REST API.
 - It runs in a foreground service holding a wake lock, so it keeps going with
   the app in the background and the screen locked. The notification shows the
   page and a Stop button.
+- The speech engine is **kept warm** rather than built on the tap. Creating a
+  `TextToSpeech` instance queries the installed engines and binds across
+  processes to the engine service, which is the real cost of starting to
+  read. The app warms it once the first frame is up and again when a book is
+  opened, and it caches the language and voice (both are cross-process calls)
+  instead of re-applying them for every paragraph. An on-device voice is
+  preferred over a network one.
+- `AndroidManifest.xml` declares the `TTS_SERVICE` intent in `<queries>`,
+  which apps targeting Android 11+ need in order to see text-to-speech
+  engines at all.
 - **Backgrounds**: five plain colours *or* any of the twelve book-cover
   designs, reused as a page background.
 - **Continue marks**: mark the page you are on and the book opens there next

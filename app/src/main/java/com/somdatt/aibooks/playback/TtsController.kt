@@ -22,6 +22,9 @@ object TtsController {
     private val _state = MutableStateFlow<State?>(null)
     val state: StateFlow<State?> = _state.asStateFlow()
 
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
     fun publish(state: State) { _state.value = state }
 
     /** Keeps the last position so playback can resume from the same place. */
@@ -29,5 +32,10 @@ object TtsController {
         _state.value = State(bookId, chapterId, chunkIndex, chunkCount, playing = false)
     }
 
-    fun clear() { _state.value = null }
+    fun reportError(message: String?) { _error.value = message }
+
+    fun clear() {
+        _state.value = null
+        _error.value = null
+    }
 }

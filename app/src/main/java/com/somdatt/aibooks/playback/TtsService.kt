@@ -17,19 +17,23 @@ import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import com.somdatt.aibooks.MainActivity
 import com.somdatt.aibooks.R
-import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * Foreground service that reads a chapter aloud one small piece at a time.
- * Because it is a foreground service holding a partial wake lock, it keeps
- * going while the app is in the background or the screen is locked.
+ * Foreground service that reads a chapter aloud one paragraph at a time.
+ *
+ * The engine itself is not created here: it lives in [TtsEngine], already
+ * warmed, so tapping Read aloud does not pay the cost of binding to the
+ * system speech service. This service only drives the queue and owns the
+ * notification and the wake lock, which is what keeps it going with the app
+ * in the background and the screen locked.
  */
-class TtsService : Service(), TextToSpeech.OnInitListener {
-
-    private var tts: TextToSpeech? = null
-    private var ready = false
-    private var pendingStart = false
-    private var stopping = false
+class TtsService : Service() {
 
     private var chunks: List<SpeechChunker.Chunk> = emptyList()
     private var index = 0
@@ -39,25 +43,20 @@ class TtsService : Service(), TextToSpeech.OnInitListener {
     private var language = "en"
     private var voiceName: String? = null
     private var lastPage = -1
+    private var stopping = false
+    private var listenerAttached = false
 
     private var wakeLock: PowerManager.WakeLock? = null
     private val main = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        tts = TextToSpeech(this, this)
-    }
-
-    override fun onInit(status: Int) {
-        ready = status == TextToSpeech.SUCCESS
-        tts?.setOnUtteranceProgressListener(progressListener)
-        if (ready && pendingStart) {
-            pendingStart = false
-            speakCurrent()
-        }
+        // Normally already warm by now; this is the safety net.
+        TtsEngine.warmUp(applicationContext)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -68,25 +67,39 @@ class TtsService : Service(), TextToSpeech.OnInitListener {
             }
 
             ACTION_SPEAK -> {
+                val text = intent.getStringExtra(EXTRA_TEXT).orEmpty()
                 title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "AiBooks" }
                 language = intent.getStringExtra(EXTRA_LANG) ?: "en"
                 voiceName = intent.getStringExtra(EXTRA_VOICE)
                 bookId = intent.getLongExtra(EXTRA_BOOK_ID, 0L)
                 chapterId = intent.getLongExtra(EXTRA_CHAPTER_ID, 0L)
-                chunks = SpeechChunker.paragraphs(intent.getStringExtra(EXTRA_TEXT).orEmpty())
-                index = intent.getIntExtra(EXTRA_START_INDEX, 0)
-                    .coerceIn(0, (chunks.size - 1).coerceAtLeast(0))
-
-                if (chunks.isEmpty()) {
-                    stopSelf()
-                    return START_NOT_STICKY
-                }
+                val startAt = intent.getIntExtra(EXTRA_START_INDEX, 0)
 
                 stopping = false
                 lastPage = -1
+                listenerAttached = false
+                TtsController.reportError(null)
+
+                // Go foreground first: the notification must exist promptly,
+                // and the split below is not worth blocking on.
                 acquireWakeLock()
                 startForeground(NOTIFICATION_ID, buildNotification())
-                if (ready) speakCurrent() else pendingStart = true
+
+                scope.launch {
+                    chunks = withContext(Dispatchers.Default) { SpeechChunker.paragraphs(text) }
+                    if (chunks.isEmpty()) {
+                        finish()
+                        return@launch
+                    }
+                    index = startAt.coerceIn(0, chunks.size - 1)
+                    TtsEngine.whenReady(
+                        onFailed = {
+                            TtsController.reportError(getString(R.string.tts_no_engine))
+                            finish()
+                        },
+                        action = { beginSpeaking() },
+                    )
+                }
             }
         }
         return START_STICKY
@@ -94,17 +107,30 @@ class TtsService : Service(), TextToSpeech.OnInitListener {
 
     // ------------------------------------------------------------ speaking
 
+    private fun beginSpeaking() {
+        val engine = TtsEngine.current() ?: run {
+            TtsController.reportError(getString(R.string.tts_no_engine))
+            finish()
+            return
+        }
+        if (!listenerAttached) {
+            engine.setOnUtteranceProgressListener(progressListener)
+            listenerAttached = true
+        }
+        // Language and voice are applied once per run, not once per paragraph:
+        // both are cross-process calls into the engine.
+        TtsEngine.configure(language, voiceName)
+        speakCurrent()
+    }
+
     private fun speakCurrent() {
-        val engine = tts ?: return
+        val engine = TtsEngine.current() ?: return
         if (stopping) return
 
         if (index >= chunks.size) {
             finish()
             return
         }
-
-        if (index == 0) applyVoice(engine)
-        runCatching { engine.setLanguage(localeFor(language)) }
 
         TtsController.publish(
             TtsController.State(
@@ -116,7 +142,12 @@ class TtsService : Service(), TextToSpeech.OnInitListener {
             ),
         )
         updateNotificationIfPageChanged()
-        engine.speak(chunks[index].text, TextToSpeech.QUEUE_FLUSH, null, utteranceId(index))
+
+        val queued = engine.speak(chunks[index].text, TextToSpeech.QUEUE_FLUSH, null, utteranceId(index))
+        if (queued == TextToSpeech.ERROR) {
+            TtsController.reportError(getString(R.string.tts_speak_failed))
+            finish()
+        }
     }
 
     private val progressListener = object : UtteranceProgressListener() {
@@ -141,7 +172,7 @@ class TtsService : Service(), TextToSpeech.OnInitListener {
 
     private fun stopSpeaking() {
         stopping = true
-        tts?.stop()
+        TtsEngine.current()?.stop()
         TtsController.pause(bookId, chapterId, index, chunks.size)
         releaseWakeLock()
         stopForegroundCompat()
@@ -156,35 +187,7 @@ class TtsService : Service(), TextToSpeech.OnInitListener {
         stopSelf()
     }
 
-    private fun applyVoice(engine: TextToSpeech) {
-        val wanted = voiceName?.takeIf { it.isNotBlank() } ?: return
-        runCatching {
-            val voices = engine.voices ?: return@runCatching
-            val match = voices.firstOrNull { it.name.equals(wanted, ignoreCase = true) }
-                ?: voices.firstOrNull { it.name.contains(wanted, ignoreCase = true) }
-            match?.let { engine.voice = it }
-        }
-    }
-
     private fun utteranceId(chunkIndex: Int) = "aibooks-chunk-$chunkIndex"
-
-    private fun localeFor(name: String): Locale {
-        val tag = when (name.trim().lowercase(Locale.ROOT)) {
-            "hindi", "hi", "hi-in" -> "hi-IN"
-            "tamil", "ta" -> "ta-IN"
-            "bengali", "bangla", "bn" -> "bn-IN"
-            "marathi", "mr" -> "mr-IN"
-            "telugu", "te" -> "te-IN"
-            "gujarati", "gu" -> "gu-IN"
-            "kannada", "kn" -> "kn-IN"
-            "malayalam", "ml" -> "ml-IN"
-            "urdu", "ur" -> "ur-IN"
-            "punjabi", "pa" -> "pa-IN"
-            "odia", "oriya", "or" -> "or-IN"
-            else -> "en-IN"
-        }
-        return Locale.forLanguageTag(tag)
-    }
 
     // -------------------------------------------------------- notification
 
@@ -261,9 +264,8 @@ class TtsService : Service(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         stopping = true
         releaseWakeLock()
-        tts?.stop()
-        tts?.shutdown()
-        tts = null
+        scope.cancel()
+        // The engine stays warm on purpose: the next tap should be instant.
         super.onDestroy()
     }
 
@@ -292,6 +294,10 @@ class TtsService : Service(), TextToSpeech.OnInitListener {
             language: String,
             voice: String?,
         ) {
+            // Start the engine binding now, so it overlaps with the service
+            // starting rather than happening after it.
+            TtsEngine.warmUp(context.applicationContext)
+
             val intent = Intent(context, TtsService::class.java)
                 .setAction(ACTION_SPEAK)
                 .putExtra(EXTRA_TITLE, title)

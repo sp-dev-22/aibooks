@@ -123,4 +123,6 @@
     <string name="app_lock_unlock">Unlock</string>
     <string name="app_lock_cancelled">Unlock cancelled</string>
     <string name="app_lock_unavailable">No screen lock is set on this device. Add a PIN, pattern or fingerprint in Android Settings first.</string>
+    <string name="tts_no_engine">No text-to-speech engine is available on this device. Install or enable one in Android Settings, then try again.</string>
+    <string name="tts_speak_failed">The text-to-speech engine refused to speak. Check the language and voice in Settings, then try again.</string>
 </resources>

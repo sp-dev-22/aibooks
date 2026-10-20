@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import com.somdatt.aibooks.data.model.AppSettings
+import com.somdatt.aibooks.playback.TtsEngine
 import com.somdatt.aibooks.ui.AppRoot
 import com.somdatt.aibooks.ui.lock.AppLock
 import com.somdatt.aibooks.ui.lock.AppLockGate
@@ -55,6 +56,10 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
+
+            // Warm the speech engine once the first frame is up, so tapping
+            // Read aloud later does not pay for binding to it.
+            LaunchedEffect(Unit) { TtsEngine.warmUp(applicationContext) }
 
             NotificationPermission()
         }
