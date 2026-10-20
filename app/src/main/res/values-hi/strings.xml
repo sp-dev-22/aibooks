@@ -19,7 +19,6 @@
     <string name="action_regenerate">फिर बनाएँ</string>
     <string name="action_send">भेजें</string>
     <string name="action_cancel">रद्द करें</string>
-    <string name="action_done">हो गया</string>
     <string name="action_attach_book">किताब अटैच करें</string>
 
     <string name="studio_input_hint">जिस किताब या अगले चैप्टर के बारे में लिखना है, बताइए…</string>
@@ -86,7 +85,6 @@
     <string name="reader_no_content">इस चैप्टर में अभी कोई टेक्स्ट नहीं है।</string>
     <string name="reader_saved_toast">सेव</string>
     <string name="reader_chapters">चैप्टर</string>
-    <string name="reader_page_of">पेज %1$d / %2$d</string>
     <string name="tts_notification_text">पढ़कर सुनाया जा रहा है · पेज %1$d / %2$d</string>
 
     <string name="cover_style">कवर स्टाइल</string>
@@ -137,4 +135,13 @@
     <string name="book_actions_pdf">PDF बनाएँ</string>
     <string name="book_backup_done">किताब का बैकअप हो गया</string>
     <string name="book_pdf_done">PDF सेव हो गया</string>
+    <string name="reader_page_indicator">अध्याय %1$d · पेज %2$d / %3$d</string>
+    <string name="cover_details_title">कवर की जानकारी</string>
+    <string name="cover_subtitle">उपशीर्षक</string>
+    <string name="cover_author">लेखक का नाम</string>
+    <string name="cover_publisher">प्रकाशन / पब्लिशर</string>
+    <string name="cover_series">सीरीज़</string>
+    <string name="cover_edition">संस्करण या वर्ष</string>
+    <string name="cover_details_help">ये पंक्तियाँ कवर पर, और एक्सपोर्ट की गई PDF के कवर पेज पर बनाई जाती हैं।</string>
+    <string name="book_actions_cover">कवर एडिट करें</string>
 </resources>

@@ -10,7 +10,9 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.somdatt.aibooks.data.model.AppSettings
+import com.google.gson.Gson
 import com.somdatt.aibooks.data.model.Bookmark
+import com.somdatt.aibooks.data.model.CoverDetails
 import com.somdatt.aibooks.data.model.Preset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -23,6 +25,7 @@ class SettingsRepository(private val context: Context) {
 
     private companion object {
         const val BOOKMARK_PREFIX = "bookmark_"
+        const val COVER_PREFIX = "cover_"
         const val LOCK_PREFIX = "book_lock_"
         /** Values written by an older build, mapped to their replacement. */
         val LEGACY_MODELS = mapOf(
@@ -31,6 +34,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     private val appLockKey = booleanPreferencesKey("app_lock")
+    private val gson = Gson()
 
     private object Keys {
         val apiKey = stringPreferencesKey("api_key")
@@ -103,11 +107,38 @@ class SettingsRepository(private val context: Context) {
             .toSet()
     }
 
+    // --------------------------------------------------------- cover details
+
+    suspend fun coverDetails(bookId: Long): CoverDetails {
+        val raw = context.settingsStore.data.first()[coverKey(bookId)] ?: return CoverDetails()
+        return runCatching { gson.fromJson(raw, CoverDetails::class.java) }.getOrNull() ?: CoverDetails()
+    }
+
+    suspend fun setCoverDetails(bookId: Long, details: CoverDetails) = edit {
+        if (details.isEmpty) it.remove(coverKey(bookId)) else it[coverKey(bookId)] = gson.toJson(details)
+    }
+
+    suspend fun clearCoverDetails(bookId: Long) = edit { it.remove(coverKey(bookId)) }
+
+    /** Cover text for every book that has any, keyed by book id. */
+    val allCoverDetails: Flow<Map<Long, CoverDetails>> = context.settingsStore.data.map { prefs ->
+        val result = mutableMapOf<Long, CoverDetails>()
+        for ((key, value) in prefs.asMap()) {
+            if (!key.name.startsWith(COVER_PREFIX)) continue
+            val id = key.name.removePrefix(COVER_PREFIX).toLongOrNull() ?: continue
+            val json = value as? String ?: continue
+            val details = runCatching { gson.fromJson(json, CoverDetails::class.java) }.getOrNull()
+            if (details != null) result[id] = details
+        }
+        result
+    }
+
     // -------------------------------------------------------------- app lock
 
     suspend fun setAppLockEnabled(value: Boolean) = edit { it[appLockKey] = value }
 
     private fun bookmarkKey(bookId: Long) = stringPreferencesKey(BOOKMARK_PREFIX + bookId)
+    private fun coverKey(bookId: Long) = stringPreferencesKey(COVER_PREFIX + bookId)
     private fun lockKey(bookId: Long) = stringPreferencesKey(LOCK_PREFIX + bookId)
 
     /** A convenience lock, not encryption: the PIN is never stored in clear. */

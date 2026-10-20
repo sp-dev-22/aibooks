@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.somdatt.aibooks.data.model.AppSettings
 import com.somdatt.aibooks.data.model.Book
 import com.somdatt.aibooks.data.model.ChatTurn
+import com.somdatt.aibooks.data.model.CoverDetails
 import com.somdatt.aibooks.data.repo.BookRepository
 import com.somdatt.aibooks.data.repo.SettingsRepository
 import com.somdatt.aibooks.ui.reader.ReaderHandoff
@@ -41,12 +42,15 @@ class StudioViewModel(
 
     /** The prompt the user has typed but not sent; kept until it is cleared. */
     private val _draft = MutableStateFlow("")
+    private val _coverDetails = MutableStateFlow(CoverDetails())
+    val coverDetails: StateFlow<CoverDetails> = _coverDetails.asStateFlow()
     val draft: StateFlow<String> = _draft.asStateFlow()
 
     private var draftJob: Job? = null
 
     init {
         viewModelScope.launch { _draft.value = repo.draft(bookId) }
+        viewModelScope.launch { _coverDetails.value = settingsRepo.coverDetails(bookId) }
     }
 
     fun attachBook(id: Long?) { _attachedBookId.value = id }
@@ -54,6 +58,11 @@ class StudioViewModel(
     fun rename(title: String) = viewModelScope.launch { repo.renameBook(bookId, title) }
 
     fun setCover(style: Int) = viewModelScope.launch { repo.setCoverStyle(bookId, style) }
+
+    fun setCoverDetails(details: CoverDetails) {
+        _coverDetails.value = details
+        viewModelScope.launch { settingsRepo.setCoverDetails(bookId, details) }
+    }
 
     fun saveToLibrary() = viewModelScope.launch { repo.setInLibrary(bookId, true) }
 

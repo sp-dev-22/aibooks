@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,8 +15,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -72,6 +69,7 @@ import com.somdatt.aibooks.data.model.ChatTurn
 import com.somdatt.aibooks.data.model.PreviewPayload
 import com.somdatt.aibooks.di.AppContainer
 import com.somdatt.aibooks.ui.common.CoverStyles
+import com.somdatt.aibooks.ui.common.CoverEditorDialog
 import com.somdatt.aibooks.ui.common.CoverSwatch
 import com.somdatt.aibooks.ui.reader.ReaderHandoff
 
@@ -91,6 +89,7 @@ fun StudioScreen(
     val busy by vm.busy.collectAsState()
     val attachedId by vm.attachedBookId.collectAsState()
     val draft by vm.draft.collectAsState()
+    val coverDetails by vm.coverDetails.collectAsState()
     val allBooks by container.books.observeAllBooks().collectAsState(initial = emptyList())
 
     var showAttach by remember { mutableStateOf(false) }
@@ -303,38 +302,15 @@ fun StudioScreen(
     }
 
     if (showCover) {
-        AlertDialog(
-            onDismissRequest = { showCover = false },
-            title = { Text(stringResource(R.string.cover_style)) },
-            text = {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(4),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.heightIn(max = 260.dp),
-                ) {
-                    items(CoverStyles.all, key = { it.id }) { design ->
-                        Box(
-                            modifier = Modifier
-                                .aspectRatio(0.72f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { vm.setCover(design.id) },
-                        ) {
-                            CoverSwatch(
-                                design = design,
-                                selected = book?.coverStyle == design.id,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(0.72f),
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showCover = false }) {
-                    Text(stringResource(R.string.action_done))
-                }
+        CoverEditorDialog(
+            bookTitle = book?.title.orEmpty(),
+            initialStyle = book?.coverStyle ?: 0,
+            initialDetails = coverDetails,
+            onDismiss = { showCover = false },
+            onSave = { style, edited ->
+                vm.setCover(style)
+                vm.setCoverDetails(edited)
+                showCover = false
             },
         )
     }

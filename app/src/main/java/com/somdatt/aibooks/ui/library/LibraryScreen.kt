@@ -31,6 +31,7 @@ fun LibraryScreen(
     val books by container.books.observeLibraryBooks().collectAsState(initial = emptyList())
     val markedIds by container.settings.bookmarkedIds.collectAsState(initial = emptySet())
     val lockedIds by container.settings.lockedIds.collectAsState(initial = emptySet())
+    val coverDetails by container.settings.allCoverDetails.collectAsState(initial = emptyMap())
     val scope = rememberCoroutineScope()
 
     var selected by remember { mutableStateOf<Book?>(null) }
@@ -55,6 +56,7 @@ fun LibraryScreen(
                     onLongPress = { selected = it },
                     markedIds = markedIds,
                     lockedIds = lockedIds,
+                    coverDetails = coverDetails,
                 )
             }
         }

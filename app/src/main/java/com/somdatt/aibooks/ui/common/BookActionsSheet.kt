@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DesignServices
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Lock
@@ -29,6 +30,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.somdatt.aibooks.R
 import com.somdatt.aibooks.data.model.Book
+import com.somdatt.aibooks.data.model.CoverDetails
 import com.somdatt.aibooks.di.AppContainer
 import com.somdatt.aibooks.ui.lock.AppLock
 import com.somdatt.aibooks.util.Documents
@@ -74,10 +77,16 @@ fun BookActionsSheet(
     var backupRequested by remember { mutableStateOf(false) }
     var pdfRequested by remember { mutableStateOf(false) }
     var settingPin by remember { mutableStateOf(false) }
+    var editingCover by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf(CoverDetails()) }
     var openingLocked by remember { mutableStateOf(false) }
     var removingLock by remember { mutableStateOf(false) }
     var pinError by remember { mutableStateOf<String?>(null) }
     val wrongPin = stringResource(R.string.pin_wrong)
+
+    LaunchedEffect(book.id) {
+        details = container.settings.coverDetails(book.id)
+    }
 
     val failed = messages.count { it.failed }
     val unsaved = messages.count { !it.isUser && !it.failed && !it.saved }
@@ -112,7 +121,7 @@ fun BookActionsSheet(
             scope.launch {
                 val chapters = container.books.chapters(book.id)
                 val saved = Documents.write(context, uri) {
-                    PdfExporter.export(book, chapters, it)
+                    PdfExporter.export(book, chapters, details, it)
                 }
                 Toast.makeText(
                     context,
@@ -140,9 +149,9 @@ fun BookActionsSheet(
                     BookCover(
                         style = book.coverStyle,
                         title = book.title,
-                        author = book.author,
+                        details = details,
                         titleSize = 10,
-                        showAuthor = false,
+                        compact = true,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -197,6 +206,11 @@ fun BookActionsSheet(
                 onClick = { if (locked) removingLock = true else settingPin = true },
             )
             SheetAction(
+                icon = { Icon(Icons.Filled.DesignServices, contentDescription = null) },
+                label = stringResource(R.string.book_actions_cover),
+                onClick = { editingCover = true },
+            )
+            SheetAction(
                 icon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
                 label = stringResource(R.string.book_actions_backup),
                 onClick = {
@@ -230,6 +244,23 @@ fun BookActionsSheet(
     }
 
     // Dialogs live outside the sheet so they are never clipped by it.
+    if (editingCover) {
+        CoverEditorDialog(
+            bookTitle = book.title,
+            initialStyle = book.coverStyle,
+            initialDetails = details,
+            onDismiss = { editingCover = false },
+            onSave = { style, edited ->
+                details = edited
+                editingCover = false
+                scope.launch {
+                    container.books.setCoverStyle(book.id, style)
+                    container.settings.setCoverDetails(book.id, edited)
+                }
+            },
+        )
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },

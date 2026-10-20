@@ -23,10 +23,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.somdatt.aibooks.data.model.CoverDetails
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -73,10 +73,10 @@ object CoverStyles {
 fun BookCover(
     style: Int,
     title: String,
-    author: String,
+    details: CoverDetails = CoverDetails(),
     modifier: Modifier = Modifier,
     titleSize: Int = 20,
-    showAuthor: Boolean = true,
+    compact: Boolean = false,
 ) {
     val textColor = CoverStyles.textColor(style)
     Box(
@@ -101,11 +101,13 @@ fun BookCover(
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "AiBooks",
+                text = details.publisher.ifBlank { "AiBooks" }.uppercase(),
                 color = textColor.copy(alpha = 0.8f),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 2.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
             Column {
                 Text(
@@ -120,14 +122,42 @@ fun BookCover(
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (showAuthor && author.isNotBlank()) {
-                    Text(
-                        text = author,
-                        color = textColor.copy(alpha = 0.85f),
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(top = 6.dp),
-                        textAlign = TextAlign.Start,
-                    )
+                if (!compact) {
+                    if (details.subtitle.isNotBlank()) {
+                        Text(
+                            text = details.subtitle,
+                            color = textColor.copy(alpha = 0.9f),
+                            fontFamily = FontFamily.Serif,
+                            fontSize = (titleSize * 0.6f).sp,
+                            lineHeight = (titleSize * 0.8f).sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    if (details.author.isNotBlank()) {
+                        Text(
+                            text = details.author,
+                            color = textColor.copy(alpha = 0.9f),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    val tail = listOf(details.series, details.edition)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" · ")
+                    if (tail.isNotEmpty()) {
+                        Text(
+                            text = tail,
+                            color = textColor.copy(alpha = 0.7f),
+                            fontSize = 9.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
             }
         }

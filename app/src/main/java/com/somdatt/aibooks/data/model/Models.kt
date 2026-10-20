@@ -5,7 +5,6 @@ enum class BookSource { AI, USER }
 data class Book(
     val id: Long,
     val title: String,
-    val author: String,
     val description: String,
     val source: BookSource,
     val coverStyle: Int,
@@ -49,6 +48,22 @@ data class PreviewPayload(
     val title: String,
     val content: String,
 )
+
+/**
+ * The lines the user can put on a book's cover, on top of the design. The
+ * same text is drawn on the exported PDF's cover page.
+ */
+data class CoverDetails(
+    val subtitle: String = "",
+    val author: String = "",
+    val publisher: String = "",
+    val series: String = "",
+    val edition: String = "",
+) {
+    val isEmpty: Boolean
+        get() = subtitle.isBlank() && author.isBlank() && publisher.isBlank() &&
+            series.isBlank() && edition.isBlank()
+}
 
 /** Where the user asked to pick a book up again. */
 data class Bookmark(val chapterId: Long, val chunkIndex: Int)

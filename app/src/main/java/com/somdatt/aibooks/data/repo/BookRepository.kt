@@ -289,7 +289,6 @@ class BookRepository(private val db: AppDatabase) {
 private fun BookEntity.toModel() = Book(
     id = id,
     title = title,
-    author = author,
     description = description,
     source = runCatching { BookSource.valueOf(source) }.getOrDefault(BookSource.AI),
     coverStyle = coverStyle,

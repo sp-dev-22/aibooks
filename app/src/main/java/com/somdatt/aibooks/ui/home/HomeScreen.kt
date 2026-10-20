@@ -41,6 +41,7 @@ fun HomeScreen(
     val settings by container.settings.settings.collectAsState(initial = AppSettings())
     val markedIds by container.settings.bookmarkedIds.collectAsState(initial = emptySet())
     val lockedIds by container.settings.lockedIds.collectAsState(initial = emptySet())
+    val coverDetails by container.settings.allCoverDetails.collectAsState(initial = emptyMap())
     val scope = rememberCoroutineScope()
 
     var showNew by remember { mutableStateOf(false) }
@@ -66,6 +67,7 @@ fun HomeScreen(
                     onLongPress = { selected = it },
                     markedIds = markedIds,
                     lockedIds = lockedIds,
+                    coverDetails = coverDetails,
                 )
             }
         }

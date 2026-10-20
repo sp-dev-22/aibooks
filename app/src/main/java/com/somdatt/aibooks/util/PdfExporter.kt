@@ -12,6 +12,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import com.somdatt.aibooks.data.model.Book
 import com.somdatt.aibooks.data.model.Chapter
+import com.somdatt.aibooks.data.model.CoverDetails
 import com.somdatt.aibooks.ui.common.CoverStyles
 import java.io.OutputStream
 
@@ -25,7 +26,12 @@ object PdfExporter {
     private const val PAGE_HEIGHT = 842
     private const val MARGIN = 56f
 
-    fun export(book: Book, chapters: List<Chapter>, out: OutputStream) {
+    fun export(
+        book: Book,
+        chapters: List<Chapter>,
+        details: CoverDetails,
+        out: OutputStream,
+    ) {
         val document = PdfDocument()
         val contentWidth = (PAGE_WIDTH - MARGIN * 2).toInt()
 
@@ -42,7 +48,7 @@ object PdfExporter {
 
         var pageNumber = 1
         var page = document.startPage(newPageInfo(pageNumber++))
-        drawCover(page.canvas, book)
+        drawCover(page.canvas, book, details)
         document.finishPage(page)
 
         page = document.startPage(newPageInfo(pageNumber++))
@@ -96,8 +102,9 @@ object PdfExporter {
     private fun newPageInfo(pageNumber: Int) =
         PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create()
 
-    private fun drawCover(canvas: Canvas, book: Book) {
+    private fun drawCover(canvas: Canvas, book: Book, details: CoverDetails) {
         val design = CoverStyles.byId(book.coverStyle)
+        val textColor = design.coverTextColor.toInt()
 
         canvas.drawRect(
             0f,
@@ -125,31 +132,57 @@ object PdfExporter {
         )
 
         canvas.drawText(
-            "AiBooks",
+            details.publisher.ifBlank { "AiBooks" }.uppercase(),
             MARGIN,
             MARGIN + 6f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = design.coverTextColor.toInt()
+                color = textColor
                 textSize = 10f
                 letterSpacing = 0.3f
             },
         )
 
-        val title = book.title.ifBlank { "Untitled" }
-        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = design.coverTextColor.toInt()
-            textSize = 34f
-            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        // The title block, stacked up from the bottom margin.
+        val blocks = mutableListOf<Pair<StaticLayout, Float>>()
+        fun add(text: String, size: Float, bold: Boolean, serif: Boolean, gap: Float) {
+            if (text.isBlank()) return
+            val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textColor
+                textSize = size
+                typeface = Typeface.create(
+                    if (serif) Typeface.SERIF else Typeface.SANS_SERIF,
+                    if (bold) Typeface.BOLD else Typeface.NORMAL,
+                )
+            }
+            val layout = StaticLayout.Builder
+                .obtain(text, 0, text.length, paint, (PAGE_WIDTH - MARGIN * 2).toInt())
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(2f, 1.15f)
+                .build()
+            blocks += layout to gap
         }
-        val layout = StaticLayout.Builder
-            .obtain(title, 0, title.length, titlePaint, (PAGE_WIDTH - MARGIN * 2).toInt())
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(2f, 1.1f)
-            .build()
 
-        canvas.save()
-        canvas.translate(MARGIN, PAGE_HEIGHT - MARGIN - layout.height)
-        layout.draw(canvas)
-        canvas.restore()
+        add(book.title.ifBlank { "Untitled" }, 34f, true, true, 12f)
+        add(details.subtitle, 18f, false, true, 10f)
+        add(details.author, 13f, false, false, 8f)
+        add(
+            listOf(details.series, details.edition).filter { it.isNotBlank() }.joinToString(" · "),
+            10f,
+            false,
+            false,
+            0f,
+        )
+
+        var total = 0f
+        for (block in blocks) total += block.first.height + block.second
+
+        var y = PAGE_HEIGHT - MARGIN - total
+        for (block in blocks) {
+            canvas.save()
+            canvas.translate(MARGIN, y)
+            block.first.draw(canvas)
+            canvas.restore()
+            y += block.first.height + block.second
+        }
     }
 }

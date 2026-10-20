@@ -8,6 +8,7 @@ import com.somdatt.aibooks.data.local.ChatMessageEntity
 import com.somdatt.aibooks.data.local.PresetEntity
 import com.somdatt.aibooks.data.model.AppSettings
 import com.somdatt.aibooks.data.model.BookSource
+import com.somdatt.aibooks.data.model.CoverDetails
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -50,7 +51,7 @@ data class BackupPreset(
 
 data class BackupBook(
     val title: String = "",
-    val author: String = "",
+    val cover: BackupCover? = null,
     val description: String = "",
     val coverStyle: Int = 0,
     val language: String = "",
@@ -58,6 +59,14 @@ data class BackupBook(
     val createdAt: Long = 0L,
     val chapters: List<BackupChapter> = emptyList(),
     val chat: List<BackupChat> = emptyList(),
+)
+
+data class BackupCover(
+    val subtitle: String = "",
+    val author: String = "",
+    val publisher: String = "",
+    val series: String = "",
+    val edition: String = "",
 )
 
 data class BackupChapter(
@@ -159,6 +168,19 @@ class BackupRepository(
                 chapterCount++
             }
 
+            backup.cover?.let { cover ->
+                settingsRepo.setCoverDetails(
+                    newBookId,
+                    CoverDetails(
+                        subtitle = cover.subtitle,
+                        author = cover.author,
+                        publisher = cover.publisher,
+                        series = cover.series,
+                        edition = cover.edition,
+                    ),
+                )
+            }
+
             for (message in backup.chat.sortedBy { it.createdAt }) {
                 chatDao.insert(
                     ChatMessageEntity(
@@ -224,9 +246,21 @@ class BackupRepository(
         val chat = mutableListOf<BackupChat>()
         for (message in chatDao.byBook(book.id)) chat += message.toBackup()
 
+        val details = settingsRepo.coverDetails(book.id)
+
         return BackupBook(
             title = book.title,
-            author = book.author,
+            cover = if (details.isEmpty) {
+                null
+            } else {
+                BackupCover(
+                    subtitle = details.subtitle,
+                    author = details.author,
+                    publisher = details.publisher,
+                    series = details.series,
+                    edition = details.edition,
+                )
+            },
             description = book.description,
             coverStyle = book.coverStyle,
             language = book.language,

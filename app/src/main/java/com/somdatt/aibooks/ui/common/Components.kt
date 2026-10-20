@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.somdatt.aibooks.R
 import com.somdatt.aibooks.data.model.Book
+import com.somdatt.aibooks.data.model.CoverDetails
 
 @Composable
 fun EmptyState(message: String, modifier: Modifier = Modifier) {
@@ -53,6 +54,7 @@ fun BookCard(
     onLongClick: () -> Unit = {},
     marked: Boolean = false,
     locked: Boolean = false,
+    details: CoverDetails = CoverDetails(),
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -63,7 +65,7 @@ fun BookCard(
         BookCover(
             style = book.coverStyle,
             title = book.title,
-            author = book.author,
+            details = details,
             titleSize = 18,
             modifier = Modifier
                 .fillMaxWidth()
@@ -106,6 +108,7 @@ fun BookGrid(
     onLongPress: (Book) -> Unit,
     markedIds: Set<Long> = emptySet(),
     lockedIds: Set<Long> = emptySet(),
+    coverDetails: Map<Long, CoverDetails> = emptyMap(),
     modifier: Modifier = Modifier,
 ) {
     LazyVerticalGrid(
@@ -122,6 +125,7 @@ fun BookGrid(
                 onLongClick = { onLongPress(book) },
                 marked = book.id in markedIds,
                 locked = book.id in lockedIds,
+                details = coverDetails[book.id] ?: CoverDetails(),
             )
         }
     }

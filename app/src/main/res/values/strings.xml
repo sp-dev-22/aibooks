@@ -19,7 +19,6 @@
     <string name="action_regenerate">Regenerate</string>
     <string name="action_send">Send</string>
     <string name="action_cancel">Cancel</string>
-    <string name="action_done">Done</string>
     <string name="action_attach_book">Attach book</string>
 
     <string name="studio_input_hint">Describe the book or the next chapter…</string>
@@ -86,7 +85,6 @@
     <string name="reader_no_content">This chapter has no text yet.</string>
     <string name="reader_saved_toast">Saved</string>
     <string name="reader_chapters">Chapters</string>
-    <string name="reader_page_of">Page %1$d of %2$d</string>
     <string name="tts_notification_text">Reading aloud · page %1$d of %2$d</string>
 
     <string name="cover_style">Cover style</string>
@@ -137,4 +135,13 @@
     <string name="book_actions_pdf">Export as PDF</string>
     <string name="book_backup_done">Book backed up</string>
     <string name="book_pdf_done">PDF saved</string>
+    <string name="reader_page_indicator">Ch %1$d · Page %2$d of %3$d</string>
+    <string name="cover_details_title">Cover details</string>
+    <string name="cover_subtitle">Subtitle</string>
+    <string name="cover_author">Author name</string>
+    <string name="cover_publisher">Publication / publisher</string>
+    <string name="cover_series">Series</string>
+    <string name="cover_edition">Edition or year</string>
+    <string name="cover_details_help">These lines are drawn on the cover, and on the cover page of the exported PDF.</string>
+    <string name="book_actions_cover">Edit cover</string>
 </resources>

@@ -31,6 +31,8 @@ Built with Kotlin, Jetpack Compose, Room and the Gemini REST API.
   can keep writing.
 
 **Reader**
+- Pages turn with a **swipe left or right**. Chapter switching is in the
+  header; the footer only shows where you are and the Read aloud control.
 - E-Books with adjustable font size, chapter navigation and paged layout.
 - **Read aloud** hands the engine one paragraph at a time — never the whole
   chapter. The paragraph being spoken is highlighted, the highlight walks
@@ -59,8 +61,12 @@ Built with Kotlin, Jetpack Compose, Room and the Gemini REST API.
 
 **Covers**
 - Cover pages are **drawn in code** (no image files). Twelve designs with
-  gradients, waves, aurora ribbons, neon grids and more; only the title comes
-  from AI. Pick a style when creating a book or later from the Studio header.
+  gradients, waves, aurora ribbons, neon grids and more. Pick a style when
+  creating a book, or edit it later from the Studio header or a book's
+  long-press menu.
+- **Cover details** put real text on that cover: subtitle, author,
+  publication, series and edition. The same lines are drawn on the cover page
+  of the exported PDF, so a book keeps one face.
 
 **Locking**
 - Any book can be protected with a **PIN**, asked for whenever it is opened.
