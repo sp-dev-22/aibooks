@@ -144,7 +144,8 @@ class BackupRepository(
             val newBookId = bookDao.insert(
                 BookEntity(
                     title = backup.title.ifBlank { "Untitled" },
-                    author = backup.author,
+                    // Legacy column: the author now lives in the cover details.
+                    author = "",
                     description = backup.description,
                     source = BookSource.AI.name,
                     coverStyle = backup.coverStyle,

@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 
 class StudioViewModel(
     private val repo: BookRepository,
-    settingsRepo: SettingsRepository,
+    private val settingsRepo: SettingsRepository,
     private val bookId: Long,
 ) : ViewModel() {
 
