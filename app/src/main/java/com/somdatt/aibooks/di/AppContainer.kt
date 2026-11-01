@@ -15,7 +15,7 @@ class AppContainer(context: Context) {
     val settings: SettingsRepository = SettingsRepository(context)
     val books: BookRepository = BookRepository(database)
     val presets: PresetRepository = PresetRepository(database)
-    val backup: BackupRepository = BackupRepository(database, settings)
+    val backup: BackupRepository = BackupRepository(database, settings, context.filesDir)
 
     /**
      * Lives as long as the process. Work started here — deleting a book from
