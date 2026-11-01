@@ -1,24 +1,27 @@
 package com.somdatt.aibooks.util
 
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import androidx.compose.ui.graphics.toArgb
 import com.somdatt.aibooks.data.model.Book
 import com.somdatt.aibooks.data.model.Chapter
 import com.somdatt.aibooks.data.model.CoverDetails
 import com.somdatt.aibooks.ui.common.CoverStyles
+import com.somdatt.aibooks.ui.common.ReaderTheme
 import java.io.OutputStream
 
 /**
- * Writes a book to a PDF: a drawn cover page, then every chapter, paginated.
- * Text goes into the PDF as real text, so it stays sharp at any zoom.
+ * Writes a book to a PDF: a cover page in the book's cover colour, then every
+ * chapter on pages tinted with the book's own reading colour — the same flat
+ * colours the app uses, never a designed background.
+ *
+ * Text goes into the PDF as real text, and the bold / italic / underline and
+ * colours set in the editor survive, so the file matches the reader.
  */
 object PdfExporter {
 
@@ -30,18 +33,19 @@ object PdfExporter {
         book: Book,
         chapters: List<Chapter>,
         details: CoverDetails,
+        pageTheme: ReaderTheme,
         out: OutputStream,
     ) {
         val document = PdfDocument()
         val contentWidth = (PAGE_WIDTH - MARGIN * 2).toInt()
 
         val headingPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(17, 17, 17)
+            color = pageTheme.foreground.toArgb()
             textSize = 19f
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
         }
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(34, 34, 34)
+            color = pageTheme.foreground.toArgb()
             textSize = 12f
             typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
         }
@@ -51,28 +55,26 @@ object PdfExporter {
         drawCover(page.canvas, book, details)
         document.finishPage(page)
 
-        page = document.startPage(newPageInfo(pageNumber++))
+        page = newPage(document, pageNumber++, pageTheme)
         var y = MARGIN
 
         chapters.forEachIndexed { index, chapter ->
             if (y > PAGE_HEIGHT - MARGIN - 70f) {
                 document.finishPage(page)
-                page = document.startPage(newPageInfo(pageNumber++))
+                page = newPage(document, pageNumber++, pageTheme)
                 y = MARGIN
             }
 
-            val heading = chapter.title.ifBlank { "Chapter ${index + 1}" }
+            val heading = RichText.plain(chapter.title).ifBlank { "Chapter ${index + 1}" }
             page.canvas.drawText(heading, MARGIN, y, headingPaint)
             y += 26f
 
-            val paragraphs = chapter.content
-                .split(Regex("\n\\s*\n|\n"))
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
+            val parsed = RichText.parse(chapter.content)
+            val styled = RichText.spannable(parsed)
 
-            for (paragraph in paragraphs) {
+            for (range in paragraphRanges(parsed.plain)) {
                 val layout = StaticLayout.Builder
-                    .obtain(paragraph, 0, paragraph.length, bodyPaint, contentWidth)
+                    .obtain(styled, range.first, range.last + 1, bodyPaint, contentWidth)
                     .setAlignment(Layout.Alignment.ALIGN_NORMAL)
                     .setLineSpacing(0f, 1.25f)
                     .setIncludePad(false)
@@ -80,7 +82,7 @@ object PdfExporter {
 
                 if (y + layout.height > PAGE_HEIGHT - MARGIN) {
                     document.finishPage(page)
-                    page = document.startPage(newPageInfo(pageNumber++))
+                    page = newPage(document, pageNumber++, pageTheme)
                     y = MARGIN
                 }
 
@@ -102,33 +104,51 @@ object PdfExporter {
     private fun newPageInfo(pageNumber: Int) =
         PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create()
 
+    /** A content page, filled with the colour this book is read in. */
+    private fun newPage(
+        document: PdfDocument,
+        pageNumber: Int,
+        theme: ReaderTheme,
+    ): PdfDocument.Page {
+        val page = document.startPage(newPageInfo(pageNumber))
+        page.canvas.drawRect(
+            0f,
+            0f,
+            PAGE_WIDTH.toFloat(),
+            PAGE_HEIGHT.toFloat(),
+            Paint().apply { color = theme.background.toArgb() },
+        )
+        return page
+    }
+
+    /** Splits on blank lines and single newlines, the way the reader does. */
+    private fun paragraphRanges(text: String): List<IntRange> {
+        val ranges = mutableListOf<IntRange>()
+        var start = -1
+        for (i in text.indices) {
+            val char = text[i]
+            if (char == '\n') {
+                if (start >= 0 && i > start) ranges += start until i
+                start = -1
+            } else if (!char.isWhitespace() && start < 0) {
+                start = i
+            }
+        }
+        if (start >= 0 && start < text.length) ranges += start until text.length
+        return ranges
+    }
+
     private fun drawCover(canvas: Canvas, book: Book, details: CoverDetails) {
         val design = CoverStyles.byId(book.coverStyle)
-        val textColor = design.coverTextColor.toInt()
+        val textColor = design.textColor.toArgb()
 
+        // One flat colour, exactly the one the cover shows in the app.
         canvas.drawRect(
             0f,
             0f,
             PAGE_WIDTH.toFloat(),
             PAGE_HEIGHT.toFloat(),
-            Paint().apply {
-                shader = LinearGradient(
-                    0f, 0f, PAGE_WIDTH.toFloat(), PAGE_HEIGHT.toFloat(),
-                    design.coverFrom.toInt(), design.coverTo.toInt(), Shader.TileMode.CLAMP,
-                )
-            },
-        )
-        canvas.drawRect(
-            0f,
-            0f,
-            PAGE_WIDTH.toFloat(),
-            PAGE_HEIGHT.toFloat(),
-            Paint().apply {
-                shader = LinearGradient(
-                    0f, PAGE_HEIGHT * 0.5f, 0f, PAGE_HEIGHT.toFloat(),
-                    Color.TRANSPARENT, 0x66000000.toInt(), Shader.TileMode.CLAMP,
-                )
-            },
+            Paint().apply { color = design.background.toArgb() },
         )
 
         canvas.drawText(
