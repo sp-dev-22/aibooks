@@ -12,16 +12,19 @@ import com.somdatt.aibooks.data.model.CoverDetails
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * A whole-app backup, or a single book, as plain JSON.
  *
- * Books are always restored as new books, so importing twice gives two
- * copies rather than overwriting anything that is already there.
+ * Restoring never destroys anything by accident: [RestoreMode.MERGE] only
+ * ever adds, and [RestoreMode.REPLACE] writes a snapshot of everything on
+ * the device first, so the previous state can be brought back with
+ * [undoLastRestore]. Backups written by older versions are still readable.
  */
 data class BackupBundle(
     val app: String = "AiBooks",
-    val formatVersion: Int = 1,
+    val formatVersion: Int = BackupRepository.FORMAT_VERSION,
     val exportedAt: Long = 0L,
     val settings: BackupSettings? = null,
     val presets: List<BackupPreset> = emptyList(),
@@ -57,6 +60,10 @@ data class BackupBook(
     val language: String = "",
     val inLibrary: Boolean = false,
     val createdAt: Long = 0L,
+    /** The book's own page colour. -1 means the backup predates it. */
+    val readerTheme: Int = -1,
+    /** Title of the preset this book's chat used, matched back on restore. */
+    val presetTitle: String = "",
     val chapters: List<BackupChapter> = emptyList(),
     val chat: List<BackupChat> = emptyList(),
 )
@@ -92,16 +99,30 @@ data class ImportSummary(
     val settingsApplied: Boolean,
 )
 
+/** How an incoming backup is applied. */
+enum class RestoreMode {
+    /** Add everything as new copies; nothing already on the device changes. */
+    MERGE,
+
+    /** Clear the current books first, after keeping a snapshot of them. */
+    REPLACE,
+}
+
 class BackupRepository(
     private val db: AppDatabase,
     private val settingsRepo: SettingsRepository,
+    filesDir: File,
 ) {
     private val gson = GsonBuilder().setPrettyPrinting().create()
+    private val snapshotFile = File(filesDir, SNAPSHOT_NAME)
 
     private val bookDao = db.bookDao()
     private val chapterDao = db.chapterDao()
     private val chatDao = db.chatDao()
+    private val draftDao = db.chatDraftDao()
     private val presetDao = db.presetDao()
+
+    // ---------------------------------------------------------------- export
 
     suspend fun exportEverything(): String = withContext(Dispatchers.IO) {
         val stored = settingsRepo.settings.first()
@@ -132,12 +153,69 @@ class BackupRepository(
         )
     }
 
-    suspend fun restore(json: String): ImportSummary = withContext(Dispatchers.IO) {
+    // --------------------------------------------------------------- restore
+
+    suspend fun restore(json: String, mode: RestoreMode = RestoreMode.MERGE): ImportSummary =
+        withContext(Dispatchers.IO) {
+            val bundle = read(json)
+
+            if (mode == RestoreMode.REPLACE) {
+                // Whatever is on the device now is copied aside first, so a
+                // restore chosen by mistake can always be undone.
+                runCatching { snapshotFile.writeText(exportEverything()) }
+                clearEverything()
+            }
+
+            importBundle(bundle, mode)
+        }
+
+    /** True when a replace-restore has left a copy of the previous data. */
+    fun hasSnapshot(): Boolean = snapshotFile.exists()
+
+    /** Puts the data that was on the device before the last restore back. */
+    suspend fun undoLastRestore(): ImportSummary? = withContext(Dispatchers.IO) {
+        if (!snapshotFile.exists()) return@withContext null
+        val bundle = runCatching { read(snapshotFile.readText()) }.getOrNull()
+            ?: return@withContext null
+        clearEverything()
+        importBundle(bundle, RestoreMode.REPLACE)
+    }
+
+    private fun read(json: String): BackupBundle {
         val bundle = runCatching { gson.fromJson(json, BackupBundle::class.java) }.getOrNull()
             ?: error("That file could not be read as an AiBooks backup.")
+        require(bundle.formatVersion <= FORMAT_VERSION) {
+            "This backup was written by a newer version of AiBooks."
+        }
+        return bundle
+    }
 
+    private suspend fun importBundle(bundle: BackupBundle, mode: RestoreMode): ImportSummary {
         var chapterCount = 0
         var messageCount = 0
+
+        // Presets first, so books can point at the preset their chat used.
+        val presetIds = mutableMapOf<String, Long>()
+        for (preset in presetDao.observeAll().first()) presetIds[preset.title] = preset.id
+
+        var presetCount = 0
+        for (preset in bundle.presets) {
+            if (preset.title.isBlank()) continue
+            if (mode == RestoreMode.MERGE && presetIds.containsKey(preset.title)) continue
+            val id = presetDao.insert(
+                PresetEntity(
+                    title = preset.title,
+                    apiKey = preset.apiKey,
+                    textModel = preset.textModel,
+                    systemPrompt = preset.systemPrompt,
+                    contentLanguage = preset.contentLanguage,
+                    region = preset.region,
+                    createdAt = System.currentTimeMillis(),
+                ),
+            )
+            presetIds[preset.title] = id
+            presetCount++
+        }
 
         for (backup in bundle.books) {
             val now = System.currentTimeMillis()
@@ -182,6 +260,13 @@ class BackupRepository(
                 )
             }
 
+            if (backup.readerTheme >= 0) {
+                settingsRepo.setReaderThemeFor(newBookId, backup.readerTheme)
+            }
+            if (backup.presetTitle.isNotBlank()) {
+                presetIds[backup.presetTitle]?.let { settingsRepo.setChatPreset(newBookId, it) }
+            }
+
             for (message in backup.chat.sortedBy { it.createdAt }) {
                 chatDao.insert(
                     ChatMessageEntity(
@@ -197,41 +282,28 @@ class BackupRepository(
             }
         }
 
-        var presetCount = 0
-        val knownTitles = mutableSetOf<String>()
-        for (preset in presetDao.observeAll().first()) knownTitles += preset.title
-        for (preset in bundle.presets) {
-            if (preset.title.isNotBlank() && knownTitles.add(preset.title)) {
-                presetDao.insert(
-                    PresetEntity(
-                        title = preset.title,
-                        apiKey = preset.apiKey,
-                        textModel = preset.textModel,
-                        systemPrompt = preset.systemPrompt,
-                        contentLanguage = preset.contentLanguage,
-                        region = preset.region,
-                        createdAt = System.currentTimeMillis(),
-                    ),
-                )
-                presetCount++
+        // A merge leaves the device's own settings alone unless nothing has
+        // been set up yet; a replace is a deliberate "make it like the backup".
+        var settingsApplied = false
+        val restored = bundle.settings
+        if (restored != null) {
+            val current = settingsRepo.settings.first()
+            val untouched = current.apiKey.isBlank() && current.textModel.isBlank()
+            if (mode == RestoreMode.REPLACE || untouched) {
+                settingsRepo.setApiKey(restored.apiKey)
+                settingsRepo.setTextModel(restored.textModel)
+                settingsRepo.setSystemPrompt(restored.systemPrompt)
+                settingsRepo.setContentLanguage(restored.contentLanguage)
+                settingsRepo.setRegion(restored.region)
+                settingsRepo.setUiLanguage(restored.uiLanguage)
+                settingsRepo.setFontSize(restored.fontSize)
+                settingsRepo.setReaderTheme(restored.readerTheme)
+                settingsRepo.setTtsVoice(restored.ttsVoice)
+                settingsApplied = true
             }
         }
 
-        var settingsApplied = false
-        bundle.settings?.let { restored ->
-            settingsRepo.setApiKey(restored.apiKey)
-            settingsRepo.setTextModel(restored.textModel)
-            settingsRepo.setSystemPrompt(restored.systemPrompt)
-            settingsRepo.setContentLanguage(restored.contentLanguage)
-            settingsRepo.setRegion(restored.region)
-            settingsRepo.setUiLanguage(restored.uiLanguage)
-            settingsRepo.setFontSize(restored.fontSize)
-            settingsRepo.setReaderTheme(restored.readerTheme)
-            settingsRepo.setTtsVoice(restored.ttsVoice)
-            settingsApplied = true
-        }
-
-        ImportSummary(
+        return ImportSummary(
             books = bundle.books.size,
             chapters = chapterCount,
             messages = messageCount,
@@ -239,6 +311,19 @@ class BackupRepository(
             settingsApplied = settingsApplied,
         )
     }
+
+    private suspend fun clearEverything() {
+        for (book in bookDao.observeAll().first()) {
+            chapterDao.deleteForBook(book.id)
+            chatDao.deleteForBook(book.id)
+            draftDao.clear(book.id)
+            bookDao.delete(book)
+            settingsRepo.clearBookSettings(book.id)
+        }
+        for (preset in presetDao.observeAll().first()) presetDao.delete(preset)
+    }
+
+    // ------------------------------------------------------------------ util
 
     private suspend fun backupOf(book: BookEntity): BackupBook {
         val chapters = mutableListOf<BackupChapter>()
@@ -248,6 +333,9 @@ class BackupRepository(
         for (message in chatDao.byBook(book.id)) chat += message.toBackup()
 
         val details = settingsRepo.coverDetails(book.id)
+        val presetTitle = settingsRepo.chatPresetOf(book.id)
+            ?.let { id -> presetDao.byId(id)?.title }
+            .orEmpty()
 
         return BackupBook(
             title = book.title,
@@ -267,9 +355,18 @@ class BackupRepository(
             language = book.language,
             inLibrary = book.inLibrary,
             createdAt = book.createdAt,
+            readerTheme = settingsRepo.readerThemeOf(book.id),
+            presetTitle = presetTitle,
             chapters = chapters,
             chat = chat,
         )
+    }
+
+    companion object {
+        /** Bumped when the file format gains fields; older files still load. */
+        const val FORMAT_VERSION = 2
+
+        private const val SNAPSHOT_NAME = "restore-snapshot.json"
     }
 }
 
