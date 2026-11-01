@@ -17,11 +17,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.somdatt.aibooks.R
 import com.somdatt.aibooks.data.model.Preset
+import com.somdatt.aibooks.data.repo.RestoreMode
 import com.somdatt.aibooks.di.AppContainer
 import com.somdatt.aibooks.ui.common.ScreenHeader
 import com.somdatt.aibooks.ui.lock.AppLock
@@ -78,16 +80,45 @@ fun SettingsScreen(container: AppContainer) {
     var showSavePreset by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<Preset?>(null) }
     var deleteTarget by remember { mutableStateOf<Preset?>(null) }
+    var pendingRestore by remember { mutableStateOf<String?>(null) }
+    var hasSnapshot by remember { mutableStateOf(container.backup.hasSnapshot()) }
 
     LaunchedEffect(toast) {
         val id = toast ?: return@LaunchedEffect
         val text = when (id) {
             SettingsViewModel.TOAST_PRESET_SAVED -> R.string.settings_preset_saved
-            SettingsViewModel.TOAST_PRESET_APPLIED -> R.string.settings_preset_applied
             else -> R.string.settings_saved
         }
         Toast.makeText(context, context.getString(text), Toast.LENGTH_SHORT).show()
         vm.consumeToast()
+    }
+
+    fun runRestore(json: String, mode: RestoreMode) {
+        scope.launch {
+            runCatching { container.backup.restore(json, mode) }.fold(
+                onSuccess = { summary ->
+                    vm.reload()
+                    hasSnapshot = container.backup.hasSnapshot()
+                    Toast.makeText(
+                        context,
+                        context.getString(
+                            R.string.restore_done,
+                            summary.books,
+                            summary.chapters,
+                            summary.messages,
+                        ),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                },
+                onFailure = {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.restore_failed),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                },
+            )
+        }
     }
 
     val backupSaver = rememberLauncherForActivityResult(
@@ -112,29 +143,16 @@ fun SettingsScreen(container: AppContainer) {
         if (uri != null) {
             scope.launch {
                 val text = Documents.readText(context, uri)
-                val result = runCatching { container.backup.restore(text.orEmpty()) }
-                result.fold(
-                    onSuccess = { summary ->
-                        vm.reload()
-                        Toast.makeText(
-                            context,
-                            context.getString(
-                                R.string.restore_done,
-                                summary.books,
-                                summary.chapters,
-                                summary.messages,
-                            ),
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    },
-                    onFailure = {
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.restore_failed),
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    },
-                )
+                if (text.isNullOrBlank()) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.restore_failed),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                } else {
+                    // The mode is chosen before anything is touched.
+                    pendingRestore = text
+                }
             }
         }
     }
@@ -169,7 +187,6 @@ fun SettingsScreen(container: AppContainer) {
                 presets.forEach { preset ->
                     PresetRow(
                         preset = preset,
-                        onApply = { vm.applyPreset(preset) },
                         onEdit = { editTarget = preset },
                         onDelete = { deleteTarget = preset },
                     )
@@ -180,14 +197,19 @@ fun SettingsScreen(container: AppContainer) {
                 onClick = { showSavePreset = true },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Text(
                     stringResource(R.string.settings_preset_new),
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }
 
-            SectionLabel(stringResource(R.string.settings_api_section))
+            SectionLabel(stringResource(R.string.settings_ai_blocks))
+            Text(
+                stringResource(R.string.settings_ai_blocks_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             OutlinedTextField(
                 value = current.apiKey,
@@ -314,6 +336,31 @@ fun SettingsScreen(container: AppContainer) {
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }
+            if (hasSnapshot) {
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            val summary = runCatching { container.backup.undoLastRestore() }.getOrNull()
+                            vm.reload()
+                            hasSnapshot = container.backup.hasSnapshot()
+                            Toast.makeText(
+                                context,
+                                context.getString(
+                                    if (summary != null) R.string.restore_undone else R.string.restore_no_snapshot,
+                                ),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Filled.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(
+                        stringResource(R.string.restore_undo),
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
 
             SectionLabel(stringResource(R.string.settings_reader_section))
 
@@ -350,12 +397,38 @@ fun SettingsScreen(container: AppContainer) {
     }
 
     if (showSavePreset) {
-        // Creating a preset just needs a name: the values come from the form.
+        // Creating a preset just needs a name: the values come from the blocks
+        // above, which exist for exactly this.
         PresetTitleDialog(
             onDismiss = { showSavePreset = false },
             onConfirm = { title ->
                 vm.savePreset(title)
                 showSavePreset = false
+            },
+        )
+    }
+
+    pendingRestore?.let { json ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text(stringResource(R.string.restore_mode_title)) },
+            text = { Text(stringResource(R.string.restore_mode_help)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRestore = null
+                    runRestore(json, RestoreMode.MERGE)
+                }) { Text(stringResource(R.string.restore_merge)) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        pendingRestore = null
+                        runRestore(json, RestoreMode.REPLACE)
+                    }) { Text(stringResource(R.string.restore_replace)) }
+                    TextButton(onClick = { pendingRestore = null }) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
+                }
             },
         )
     }
@@ -399,7 +472,6 @@ fun SettingsScreen(container: AppContainer) {
 @Composable
 private fun PresetRow(
     preset: Preset,
-    onApply: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -409,7 +481,7 @@ private fun PresetRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable { onApply() },
+            .clickable { onEdit() },
     ) {
         Row(
             modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
@@ -433,13 +505,6 @@ private fun PresetRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                )
-            }
-            IconButton(onClick = onApply) {
-                Icon(
-                    Icons.Filled.Check,
-                    contentDescription = stringResource(R.string.settings_preset_apply),
-                    modifier = Modifier.size(18.dp),
                 )
             }
             IconButton(onClick = onEdit) {
