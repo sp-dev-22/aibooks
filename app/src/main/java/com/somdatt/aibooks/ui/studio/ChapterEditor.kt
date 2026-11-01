@@ -69,8 +69,8 @@ import kotlinx.coroutines.launch
 /**
  * Carries a freshly generated reply from the chat into the editor.
  *
- * Like [com.somdatt.aibooks.ui.reader.ReaderHandoff] before it, [take] is
- * one-shot so an old reply can never reopen the editor on a later visit.
+ * [take] is one-shot, so an old reply can never reopen the editor on a
+ * later visit.
  */
 object EditorHandoff {
 
