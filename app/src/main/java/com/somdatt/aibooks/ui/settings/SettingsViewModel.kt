@@ -134,22 +134,6 @@ class SettingsViewModel(
         }
     }
 
-    fun applyPreset(preset: Preset) {
-        viewModelScope.launch {
-            repo.applyPreset(preset)
-            _form.update { current ->
-                current?.copy(
-                    apiKey = preset.apiKey,
-                    textModel = preset.textModel,
-                    systemPrompt = preset.systemPrompt,
-                    contentLanguage = preset.contentLanguage,
-                    region = preset.region,
-                )
-            }
-            _toast.value = TOAST_PRESET_APPLIED
-        }
-    }
-
     /** Replaces every field of an existing preset. */
     fun updatePreset(
         id: Long,
@@ -181,6 +165,5 @@ class SettingsViewModel(
     companion object {
         const val TOAST_SETTINGS_SAVED = 1
         const val TOAST_PRESET_SAVED = 2
-        const val TOAST_PRESET_APPLIED = 3
     }
 }
