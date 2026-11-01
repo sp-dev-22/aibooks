@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.somdatt.aibooks.data.model.AppSettings
@@ -27,6 +28,8 @@ class SettingsRepository(private val context: Context) {
         const val BOOKMARK_PREFIX = "bookmark_"
         const val COVER_PREFIX = "cover_"
         const val LOCK_PREFIX = "book_lock_"
+        const val READER_BG_PREFIX = "reader_bg_"
+        const val CHAT_PRESET_PREFIX = "chat_preset_"
         /** Values written by an older build, mapped to their replacement. */
         val LEGACY_MODELS = mapOf(
             "gemini-2.5-flash" to "gemini-3.8-flash",
@@ -58,6 +61,48 @@ class SettingsRepository(private val context: Context) {
     suspend fun setUiLanguage(value: String) = edit { it[Keys.uiLanguage] = value }
     suspend fun setFontSize(value: Float) = edit { it[Keys.fontSize] = value }
     suspend fun setReaderTheme(value: Int) = edit { it[Keys.readerTheme] = value }
+
+    // -------------------------------------------------- per-book appearance
+
+    /**
+     * The page colour of one book. Books remember their own background, so
+     * two books can be read side by side in different colours; the global
+     * setting is only the starting point for a book that has never been set.
+     */
+    fun readerThemeFor(bookId: Long): Flow<Int> = context.settingsStore.data.map { prefs ->
+        prefs[readerBgKey(bookId)] ?: prefs[Keys.readerTheme] ?: AppSettings().readerTheme
+    }
+
+    suspend fun readerThemeOf(bookId: Long): Int = readerThemeFor(bookId).first()
+
+    suspend fun setReaderThemeFor(bookId: Long, value: Int) =
+        edit { it[readerBgKey(bookId)] = value }
+
+    // ----------------------------------------------------- per-chat preset
+
+    /**
+     * Which AI preset a book's generator chat uses. There is no default: a
+     * chat with nothing chosen has no preset until the user picks one.
+     */
+    fun chatPreset(bookId: Long): Flow<Long?> = context.settingsStore.data.map { prefs ->
+        prefs[presetKey(bookId)]
+    }
+
+    suspend fun chatPresetOf(bookId: Long): Long? =
+        context.settingsStore.data.first()[presetKey(bookId)]
+
+    suspend fun setChatPreset(bookId: Long, presetId: Long?) = edit { prefs ->
+        if (presetId == null) prefs.remove(presetKey(bookId)) else prefs[presetKey(bookId)] = presetId
+    }
+
+    /** Forgets everything stored for a book that is being deleted. */
+    suspend fun clearBookSettings(bookId: Long) = edit { prefs ->
+        prefs.remove(bookmarkKey(bookId))
+        prefs.remove(coverKey(bookId))
+        prefs.remove(lockKey(bookId))
+        prefs.remove(readerBgKey(bookId))
+        prefs.remove(presetKey(bookId))
+    }
     suspend fun setTtsVoice(value: String) = edit { it[Keys.ttsVoice] = value }
 
     // ------------------------------------------------------- continue marks
@@ -140,21 +185,14 @@ class SettingsRepository(private val context: Context) {
     private fun bookmarkKey(bookId: Long) = stringPreferencesKey(BOOKMARK_PREFIX + bookId)
     private fun coverKey(bookId: Long) = stringPreferencesKey(COVER_PREFIX + bookId)
     private fun lockKey(bookId: Long) = stringPreferencesKey(LOCK_PREFIX + bookId)
+    private fun readerBgKey(bookId: Long) = intPreferencesKey(READER_BG_PREFIX + bookId)
+    private fun presetKey(bookId: Long) = longPreferencesKey(CHAT_PRESET_PREFIX + bookId)
 
     /** A convenience lock, not encryption: the PIN is never stored in clear. */
     private fun hash(pin: String, bookId: Long): String {
         val digest = MessageDigest.getInstance("SHA-256")
         val bytes = digest.digest("aibooks:$bookId:$pin".toByteArray(Charsets.UTF_8))
         return bytes.joinToString("") { "%02x".format(it) }
-    }
-
-    /** Writes every field a preset covers, in one go. */
-    suspend fun applyPreset(preset: Preset) = edit {
-        it[Keys.apiKey] = preset.apiKey
-        it[Keys.textModel] = preset.textModel
-        it[Keys.systemPrompt] = preset.systemPrompt
-        it[Keys.contentLanguage] = preset.contentLanguage
-        it[Keys.region] = preset.region
     }
 
     private suspend fun edit(block: (MutablePreferences) -> Unit) {
