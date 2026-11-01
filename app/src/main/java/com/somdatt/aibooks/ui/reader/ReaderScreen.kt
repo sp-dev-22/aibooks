@@ -21,13 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -35,8 +29,8 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.AlertDialog
@@ -47,13 +41,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -67,19 +59,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.somdatt.aibooks.R
+import com.somdatt.aibooks.data.model.BookSource
 import com.somdatt.aibooks.data.model.Chapter
 import com.somdatt.aibooks.di.AppContainer
 import com.somdatt.aibooks.playback.SpeechChunker
@@ -89,6 +82,7 @@ import com.somdatt.aibooks.playback.TtsService
 import com.somdatt.aibooks.ui.common.ReaderSurface
 import com.somdatt.aibooks.ui.common.ReaderTheme
 import com.somdatt.aibooks.ui.common.ReaderThemes
+import com.somdatt.aibooks.util.RichText
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,6 +90,7 @@ fun ReaderScreen(
     container: AppContainer,
     bookId: Long,
     onBack: () -> Unit,
+    onEditChapter: (Long) -> Unit = {},
 ) {
     val vm: ReaderViewModel = viewModel {
         ReaderViewModel(container.books, container.settings, bookId)
@@ -104,7 +99,7 @@ fun ReaderScreen(
     val book by vm.book.collectAsState()
     val chapters by vm.chapters.collectAsState()
     val settings by vm.settings.collectAsState()
-    val edit by vm.edit.collectAsState()
+    val background by vm.background.collectAsState()
     val bookmark by vm.bookmark.collectAsState()
     val ttsState by TtsController.state.collectAsState()
     val ttsError by TtsController.error.collectAsState()
@@ -116,7 +111,7 @@ fun ReaderScreen(
     var showDisplay by remember { mutableStateOf(false) }
     var pendingChapterDelete by remember { mutableStateOf<Chapter?>(null) }
 
-    val theme = ReaderThemes.byId(settings.readerTheme)
+    val theme = ReaderThemes.byId(background)
     val density = LocalDensity.current
     val swipeThreshold = remember(density) { with(density) { 64.dp.toPx() } }
 
@@ -124,28 +119,10 @@ fun ReaderScreen(
     // on Read aloud starts speaking straight away.
     LaunchedEffect(Unit) { TtsEngine.warmUp(context) }
 
-    // Any chapter handed over from the chat is consumed once and never again.
-    DisposableEffect(Unit) {
-        onDispose { ReaderHandoff.clear() }
-    }
-
-    // ------------------------------------------------------------ edit mode
-    edit?.let { payload ->
-        EditChapterScreen(
-            payloadTitle = payload.title,
-            payloadBody = payload.content,
-            theme = theme,
-            fontSize = settings.fontSize,
-            onDiscard = { vm.discardEdit(); onBack() },
-            onSave = { title, body -> vm.saveEdit(title, body) { onBack() } },
-        )
-        return
-    }
-
     val chapter: Chapter? = chapters.getOrNull(chapterIndex)
 
     val chunks = remember(chapter?.id, chapter?.content) {
-        chapter?.let { SpeechChunker.paragraphs(it.content) }.orEmpty()
+        chapter?.let { SpeechChunker.paragraphs(RichText.plain(it.content)) }.orEmpty()
     }
     val pageCount = SpeechChunker.pageCount(chunks.size)
     val safePage = page.coerceIn(0, pageCount - 1)
@@ -173,7 +150,21 @@ fun ReaderScreen(
         }
     }
 
+    // The chapter text carries its own formatting; this is where it is read.
+    val parsed = remember(chapter?.id, chapter?.content) {
+        RichText.parse(chapter?.content.orEmpty())
+    }
     val pageChunks = remember(chunks, safePage) { SpeechChunker.onPage(chunks, safePage) }
+    // Where each chunk sits in the plain chapter text, so its styling can be
+    // lifted out of the same parse.
+    val pageChunkStarts = remember(pageChunks, parsed) {
+        var cursor = 0
+        pageChunks.map { chunk ->
+            val at = parsed.plain.indexOf(chunk.text, cursor)
+            if (at >= 0) cursor = at + chunk.text.length
+            chunk to at
+        }
+    }
     val playingThisChapter = live?.playing == true
 
     fun startReading(fromChunk: Int) {
@@ -183,7 +174,7 @@ fun ReaderScreen(
             bookId = bookId,
             chapterId = current.id,
             title = book?.title ?: "AiBooks",
-            text = current.content,
+            text = RichText.plain(current.content),
             startChunkIndex = fromChunk,
             language = settings.contentLanguage,
             voice = settings.ttsVoice.ifBlank { null },
@@ -198,6 +189,11 @@ fun ReaderScreen(
                 onBack = onBack,
                 onChapters = { showChapters = true },
                 onDisplay = { showDisplay = true },
+                onEdit = if (book?.source == BookSource.AI && chapter != null) {
+                    { chapter?.let { onEditChapter(it.id) } }
+                } else {
+                    null
+                },
                 marked = bookmark != null,
                 onToggleMark = {
                     chapter?.let { current ->
@@ -275,9 +271,12 @@ fun ReaderScreen(
                                 .padding(horizontal = 18.dp, vertical = 14.dp),
                         ) {
                             val body = chapter.content.trimStart()
-                            if (chapter.title.isNotBlank() && !body.startsWith(chapter.title.trim())) {
+                            val chapterTitle = RichText.plain(chapter.title)
+                            if (chapterTitle.isNotBlank() &&
+                                !body.startsWith(RichText.plain(chapter.title).trim())
+                            ) {
                                 Text(
-                                    text = chapter.title,
+                                    text = chapterTitle,
                                     color = theme.foreground,
                                     fontFamily = FontFamily.Serif,
                                     fontWeight = FontWeight.Bold,
@@ -285,10 +284,15 @@ fun ReaderScreen(
                                     modifier = Modifier.padding(bottom = 12.dp),
                                 )
                             }
-                            SpeechChunker.onPage(chunks, shownPage).forEach { chunk ->
+                            pageChunkStarts.forEach { (chunk, start) ->
                                 val isActive = chunk.index == activeChunk
+                                val styled: AnnotatedString = if (start >= 0) {
+                                    RichText.annotatedRange(parsed, start, start + chunk.text.length)
+                                } else {
+                                    AnnotatedString(chunk.text)
+                                }
                                 Text(
-                                    text = chunk.text,
+                                    text = styled,
                                     color = theme.foreground,
                                     fontSize = settings.fontSize.sp,
                                     lineHeight = (settings.fontSize * 1.55f).sp,
@@ -391,7 +395,11 @@ fun ReaderScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
-                            Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                RichText.plain(item.title),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         IconButton(onClick = { pendingChapterDelete = item }) {
                             Icon(
@@ -430,115 +438,11 @@ fun ReaderScreen(
     if (showDisplay) {
         DisplaySheet(
             fontSize = settings.fontSize,
-            themeId = settings.readerTheme,
+            backgroundId = background,
             onFontSize = { vm.setFontSize(it) },
-            onTheme = { vm.setReaderTheme(it) },
+            onBackground = { vm.setBackground(it) },
             onDismiss = { showDisplay = false },
         )
-    }
-}
-
-/** Edit mode: the chapter sent over from the chat, editable before saving. */
-@Composable
-private fun EditChapterScreen(
-    payloadTitle: String,
-    payloadBody: String,
-    theme: ReaderTheme,
-    fontSize: Float,
-    onDiscard: () -> Unit,
-    onSave: (String, String) -> Unit,
-) {
-    var title by remember { mutableStateOf(payloadTitle.ifBlank { "Chapter" }) }
-    var body by remember { mutableStateOf(payloadBody) }
-
-    ReaderSurface(theme = theme, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onDiscard) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = null,
-                        tint = theme.foreground,
-                    )
-                }
-                Text(
-                    stringResource(R.string.reader_edit_mode),
-                    color = theme.foreground,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = { onSave(title, body) }) {
-                    Icon(
-                        Icons.Filled.Save,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = theme.foreground,
-                    )
-                    Text(
-                        stringResource(R.string.action_save_chapter),
-                        color = theme.foreground,
-                        modifier = Modifier.padding(start = 6.dp),
-                    )
-                }
-            }
-
-            HorizontalDivider()
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-            ) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(stringResource(R.string.reader_edit_title)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Box(Modifier.padding(top = 14.dp)) {
-                    if (body.isEmpty()) {
-                        Text(
-                            stringResource(R.string.reader_edit_body_hint),
-                            color = theme.foreground.copy(alpha = 0.5f),
-                            fontSize = fontSize.sp,
-                        )
-                    }
-                    BasicTextField(
-                        value = body,
-                        onValueChange = { body = it },
-                        textStyle = TextStyle(
-                            color = theme.foreground,
-                            fontSize = fontSize.sp,
-                            lineHeight = (fontSize * 1.55f).sp,
-                        ),
-                        cursorBrush = SolidColor(theme.foreground),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 220.dp),
-                    )
-                }
-            }
-
-            HorizontalDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(onClick = onDiscard) {
-                    Text(stringResource(R.string.action_cancel), color = theme.foreground)
-                }
-            }
-        }
     }
 }
 
@@ -551,6 +455,7 @@ private fun ReaderHeader(
     onDisplay: (() -> Unit)?,
     marked: Boolean = false,
     onToggleMark: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -569,6 +474,15 @@ private fun ReaderHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (onEdit != null) {
+            IconButton(onClick = onEdit) {
+                Icon(
+                    Icons.Filled.Edit,
+                    contentDescription = stringResource(R.string.action_edit),
+                    tint = foreground,
+                )
+            }
+        }
         if (onToggleMark != null) {
             IconButton(onClick = onToggleMark) {
                 Icon(
@@ -605,9 +519,9 @@ private fun ReaderHeader(
 @Composable
 private fun DisplaySheet(
     fontSize: Float,
-    themeId: Int,
+    backgroundId: Int,
     onFontSize: (Float) -> Unit,
-    onTheme: (Int) -> Unit,
+    onBackground: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -621,49 +535,34 @@ private fun DisplaySheet(
             )
 
             Text(
-                stringResource(R.string.reader_theme_plain),
+                stringResource(R.string.reader_background),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ReaderThemes.solids.forEach { item ->
-                    ThemeSwatch(
-                        theme = item,
-                        selected = themeId == item.id,
-                        onClick = { onTheme(item.id) },
-                    )
-                }
-            }
-
-            Text(
-                stringResource(R.string.reader_theme_covers),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
             )
             Text(
-                stringResource(R.string.reader_theme_covers_hint),
+                stringResource(R.string.reader_background_book),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            LazyHorizontalGrid(
-                rows = GridCells.Fixed(2),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 210.dp)
-                    .padding(top = 8.dp),
-            ) {
-                items(ReaderThemes.covers, key = { it.id }) { item ->
-                    ThemeSwatch(
-                        theme = item,
-                        selected = themeId == item.id,
-                        onClick = { onTheme(item.id) },
-                        width = 62.dp,
-                        height = 82.dp,
-                    )
+
+            ReaderThemes.all.chunked(6).forEach { row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    row.forEach { item ->
+                        ThemeSwatch(
+                            theme = item,
+                            selected = backgroundId == item.id,
+                            onClick = { onBackground(item.id) },
+                        )
+                    }
+                    repeat(6 - row.size) { Box(Modifier.size(44.dp)) }
                 }
             }
+
             Box(Modifier.padding(bottom = 28.dp))
         }
     }
@@ -674,12 +573,10 @@ private fun ThemeSwatch(
     theme: ReaderTheme,
     selected: Boolean,
     onClick: () -> Unit,
-    width: androidx.compose.ui.unit.Dp = 44.dp,
-    height: androidx.compose.ui.unit.Dp = 44.dp,
 ) {
     Box(
         modifier = Modifier
-            .size(width = width, height = height)
+            .size(44.dp)
             .clip(RoundedCornerShape(12.dp))
             .then(
                 if (selected) {

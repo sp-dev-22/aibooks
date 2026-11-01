@@ -43,12 +43,6 @@ data class ChatTurn(
     }
 }
 
-data class PreviewPayload(
-    val bookId: Long,
-    val title: String,
-    val content: String,
-)
-
 /**
  * The lines the user can put on a book's cover, on top of the design. The
  * same text is drawn on the exported PDF's cover page.

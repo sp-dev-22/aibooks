@@ -50,6 +50,7 @@ import com.somdatt.aibooks.R
 import com.somdatt.aibooks.data.model.Book
 import com.somdatt.aibooks.data.model.CoverDetails
 import com.somdatt.aibooks.di.AppContainer
+import com.somdatt.aibooks.ui.common.ReaderThemes
 import com.somdatt.aibooks.ui.lock.AppLock
 import com.somdatt.aibooks.util.Documents
 import com.somdatt.aibooks.util.PdfExporter
@@ -120,8 +121,9 @@ fun BookActionsSheet(
         if (uri != null && wanted) {
             scope.launch {
                 val chapters = container.books.chapters(book.id)
+                val theme = ReaderThemes.byId(container.settings.readerThemeOf(book.id))
                 val saved = Documents.write(context, uri) {
-                    PdfExporter.export(book, chapters, details, it)
+                    PdfExporter.export(book, chapters, details, theme, it)
                 }
                 Toast.makeText(
                     context,
@@ -271,7 +273,10 @@ fun BookActionsSheet(
                     confirmDelete = false
                     onDismiss()
                     // A process-wide scope, so closing the sheet cannot cancel it.
-                    container.appScope.launch { container.books.deleteBook(book.id) }
+                    container.appScope.launch {
+                        container.books.deleteBook(book.id)
+                        container.settings.clearBookSettings(book.id)
+                    }
                 }) { Text(stringResource(R.string.action_delete)) }
             },
             dismissButton = {

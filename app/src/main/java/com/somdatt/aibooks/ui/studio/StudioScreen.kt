@@ -25,7 +25,9 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.MoreVert
@@ -66,12 +68,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.somdatt.aibooks.R
 import com.somdatt.aibooks.data.model.Book
 import com.somdatt.aibooks.data.model.ChatTurn
-import com.somdatt.aibooks.data.model.PreviewPayload
+import com.somdatt.aibooks.data.model.Preset
 import com.somdatt.aibooks.di.AppContainer
 import com.somdatt.aibooks.ui.common.CoverStyles
 import com.somdatt.aibooks.ui.common.CoverEditorDialog
 import com.somdatt.aibooks.ui.common.CoverSwatch
-import com.somdatt.aibooks.ui.reader.ReaderHandoff
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,10 +80,10 @@ fun StudioScreen(
     container: AppContainer,
     bookId: Long,
     onBack: () -> Unit,
-    onPreview: () -> Unit,
+    onEditChapter: () -> Unit,
 ) {
     val vm: StudioViewModel = viewModel {
-        StudioViewModel(container.books, container.settings, bookId)
+        StudioViewModel(container.books, container.settings, container.presets, bookId)
     }
     val book by vm.book.collectAsState()
     val messages by vm.messages.collectAsState()
@@ -90,9 +91,12 @@ fun StudioScreen(
     val attachedId by vm.attachedBookId.collectAsState()
     val draft by vm.draft.collectAsState()
     val coverDetails by vm.coverDetails.collectAsState()
+    val presets by vm.presets.collectAsState()
+    val selectedPreset by vm.selectedPreset.collectAsState()
     val allBooks by container.books.observeAllBooks().collectAsState(initial = emptyList())
 
     var showAttach by remember { mutableStateOf(false) }
+    var showPresets by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     var showCover by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -143,15 +147,9 @@ fun StudioScreen(
                 items(messages, key = { it.id }) { turn ->
                     ChatBubble(
                         turn = turn,
-                        onPreview = {
-                            ReaderHandoff.put(
-                                PreviewPayload(
-                                    bookId = bookId,
-                                    title = book?.title ?: "",
-                                    content = turn.text,
-                                ),
-                            )
-                            onPreview()
+                        onEdit = {
+                            EditorHandoff.put(book?.title ?: "", turn.text)
+                            onEditChapter()
                         },
                         onSave = { vm.saveChapter(turn.id, turn.text) },
                         onRegenerate = { vm.regenerate() },
@@ -177,21 +175,39 @@ fun StudioScreen(
             }
         }
 
-        attachedId?.let { id ->
-            val attachedTitle = allBooks.firstOrNull { it.id == id }?.title ?: ""
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             InputChip(
-                selected = true,
-                onClick = { vm.attachBook(null) },
+                selected = selectedPreset != null,
+                onClick = { showPresets = true },
                 label = {
                     Text(
-                        stringResource(R.string.studio_attached_book, attachedTitle),
+                        selectedPreset?.title ?: stringResource(R.string.studio_preset_none),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
-                trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) },
-                modifier = Modifier.padding(horizontal = 16.dp),
             )
+            attachedId?.let { id ->
+                val attachedTitle = allBooks.firstOrNull { it.id == id }?.title ?: ""
+                InputChip(
+                    selected = true,
+                    onClick = { vm.attachBook(null) },
+                    label = {
+                        Text(
+                            stringResource(R.string.studio_attached_book, attachedTitle),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) },
+                )
+            }
         }
 
         HorizontalDivider()
@@ -252,6 +268,35 @@ fun StudioScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (showPresets) {
+        ModalBottomSheet(onDismissRequest = { showPresets = false }) {
+            Text(
+                stringResource(R.string.studio_preset_choose),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+            Text(
+                stringResource(R.string.studio_preset_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+            LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
+                items(presets, key = { it.id }) { preset ->
+                    PresetChoiceRow(
+                        preset = preset,
+                        selected = preset.id == selectedPreset?.id,
+                        onClick = {
+                            vm.selectPreset(preset.id)
+                            showPresets = false
+                        },
+                    )
+                }
+            }
+            Box(Modifier.padding(bottom = 24.dp))
         }
     }
 
@@ -408,7 +453,7 @@ private fun AttachRow(book: Book, onClick: () -> Unit) {
 @Composable
 private fun ChatBubble(
     turn: ChatTurn,
-    onPreview: () -> Unit,
+    onEdit: () -> Unit,
     onSave: () -> Unit,
     onRegenerate: () -> Unit,
     onDelete: () -> Unit,
@@ -482,8 +527,8 @@ private fun ChatBubble(
                     )
                 }
             } else if (!isUser) {
-                TextButton(onClick = onPreview) {
-                    Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+                TextButton(onClick = onEdit) {
+                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text(
                         stringResource(R.string.action_edit),
                         modifier = Modifier.padding(start = 4.dp),
@@ -519,9 +564,48 @@ private fun ChatBubble(
 }
 
 @Composable
-private fun failedText(raw: String): String =
-    if (raw == "MISSING_API_KEY") {
-        stringResource(R.string.error_no_api_key)
-    } else {
-        stringResource(R.string.error_generic, raw)
+private fun failedText(raw: String): String = when (raw) {
+    "MISSING_API_KEY" -> stringResource(R.string.error_no_api_key)
+    StudioViewModel.NO_PRESET -> stringResource(R.string.studio_preset_required)
+    else -> stringResource(R.string.error_generic, raw)
+}
+
+/** One preset offered by the chat's picker. */
+@Composable
+private fun PresetChoiceRow(
+    preset: Preset,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                preset.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "${preset.textModel.ifBlank { "—" }} · ${preset.contentLanguage.ifBlank { "—" }}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (selected) {
+            Icon(
+                Icons.Filled.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
+}

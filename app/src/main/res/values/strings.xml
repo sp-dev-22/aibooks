@@ -76,9 +76,9 @@
     <string name="settings_tts_voice_help">Leave empty to use the built-in text-to-speech voice.</string>
 
     <string name="reader_font_size">Font size</string>
-    <string name="reader_theme_plain">Plain colours</string>
-    <string name="reader_theme_covers">Book cover designs</string>
-    <string name="reader_theme_covers_hint">Reuse any cover design as your page background.</string>
+    <string name="reader_theme_plain">Page colour</string>
+    <string name="reader_theme_covers">Page colours</string>
+    <string name="reader_theme_covers_hint">Every background is a plain colour. Each book remembers its own.</string>
     <string name="reader_read_aloud">Read aloud</string>
     <string name="reader_stop">Stop</string>
     <string name="reader_chapter_n">Chapter %1$d</string>
@@ -87,8 +87,8 @@
     <string name="reader_chapters">Chapters</string>
     <string name="tts_notification_text">Reading aloud · page %1$d of %2$d</string>
 
-    <string name="cover_style">Cover style</string>
-    <string name="cover_pick">Pick a cover for this book</string>
+    <string name="cover_style">Cover colour</string>
+    <string name="cover_pick">Pick a colour for this cover</string>
 
     <string name="delete_confirm_title">Delete this book?</string>
     <string name="delete_confirm_msg">This removes the book, its chapters and its whole chat history from this device.</string>
@@ -124,7 +124,7 @@
     <string name="tts_no_engine">No text-to-speech engine is available on this device. Install or enable one in Android Settings, then try again.</string>
     <string name="tts_speak_failed">The text-to-speech engine refused to speak. Check the language and voice in Settings, then try again.</string>
     <string name="settings_backup_section">Backup &amp; restore</string>
-    <string name="settings_backup_help">Saves your books, chapters, chat history, presets and settings to one file. Restoring always adds books as new copies.</string>
+    <string name="settings_backup_help">Saves your books, chapters, chat history, presets and settings to one file. Restoring can add the backup as new copies, or replace what is here — and a copy of the current data is kept either way, so nothing is lost by trying.</string>
     <string name="settings_backup_all">Back up everything</string>
     <string name="settings_restore">Restore from a backup</string>
     <string name="backup_done">Backup saved</string>
@@ -144,4 +144,34 @@
     <string name="cover_edition">Edition or year</string>
     <string name="cover_details_help">These lines are drawn on the cover, and on the cover page of the exported PDF.</string>
     <string name="book_actions_cover">Edit cover</string>
+
+    <!-- Colour-only backgrounds and the chapter editor -->
+    <string name="reader_background">Page colour</string>
+    <string name="reader_background_book">Remembered for this book on its own.</string>
+    <string name="editor_title">Edit chapter</string>
+    <string name="editor_select_hint">Select some text first, then tap a style.</string>
+    <string name="editor_bold">Bold</string>
+    <string name="editor_italic">Italic</string>
+    <string name="editor_underline">Underline</string>
+    <string name="editor_plain">Plain</string>
+    <string name="editor_text_colour">Text colour</string>
+    <string name="editor_highlight">Highlight colour</string>
+    <string name="editor_page_colour">Page colour for this book</string>
+
+    <!-- AI presets, chosen per chat -->
+    <string name="studio_preset_none">No preset chosen</string>
+    <string name="studio_preset_choose">Choose an AI preset</string>
+    <string name="studio_preset_hint">Each chat uses its own preset. Presets are created and edited on the Settings page.</string>
+    <string name="studio_preset_required">Choose an AI preset for this chat first — then send again.</string>
+    <string name="settings_ai_blocks">AI blocks (for building presets)</string>
+    <string name="settings_ai_blocks_help">These fields only feed presets. Nothing here is used by a chat until you save it as a preset and pick that preset in the chat.</string>
+
+    <!-- Backup and restore -->
+    <string name="restore_mode_title">How should this backup be restored?</string>
+    <string name="restore_mode_help">Merge adds the backup as new copies and leaves your current books alone. Replace clears the books on this device first, after saving a copy of them — you can undo it afterwards.</string>
+    <string name="restore_merge">Merge</string>
+    <string name="restore_replace">Replace</string>
+    <string name="restore_undo">Undo last restore</string>
+    <string name="restore_undone">Your previous data is back</string>
+    <string name="restore_no_snapshot">Nothing to undo</string>
 </resources>

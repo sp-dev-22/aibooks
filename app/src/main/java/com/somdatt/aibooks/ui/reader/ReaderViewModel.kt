@@ -6,7 +6,6 @@ import com.somdatt.aibooks.data.model.AppSettings
 import com.somdatt.aibooks.data.model.Book
 import com.somdatt.aibooks.data.model.Bookmark
 import com.somdatt.aibooks.data.model.Chapter
-import com.somdatt.aibooks.data.model.PreviewPayload
 import com.somdatt.aibooks.data.repo.BookRepository
 import com.somdatt.aibooks.data.repo.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,31 +30,15 @@ class ReaderViewModel(
     val settings: StateFlow<AppSettings> = settingsRepo.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
-    /** A chapter sent over from the chat to be edited before it is saved. */
-    private val _edit = MutableStateFlow(ReaderHandoff.take())
-    val edit: StateFlow<PreviewPayload?> = _edit.asStateFlow()
+    /** The page colour of this book alone, remembered across visits. */
+    val background: StateFlow<Int> = settingsRepo.readerThemeFor(bookId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings().readerTheme)
 
     private val _bookmark = MutableStateFlow<Bookmark?>(null)
     val bookmark: StateFlow<Bookmark?> = _bookmark.asStateFlow()
 
     init {
         viewModelScope.launch { _bookmark.value = settingsRepo.bookmark(bookId) }
-    }
-
-    fun discardEdit() {
-        ReaderHandoff.clear()
-        _edit.value = null
-    }
-
-    /** Saves the edited chapter into the book and leaves edit mode. */
-    fun saveEdit(title: String, body: String, onSaved: (Long) -> Unit) {
-        viewModelScope.launch {
-            val chapterId = repo.addChapter(bookId, title.ifBlank { "Chapter" }, body)
-            repo.setInLibrary(bookId, true)
-            ReaderHandoff.clear()
-            _edit.value = null
-            onSaved(chapterId)
-        }
     }
 
     fun toggleBookmark(chapterId: Long, chunkIndex: Int) {
@@ -72,7 +55,10 @@ class ReaderViewModel(
 
     fun setFontSize(value: Float) = viewModelScope.launch { settingsRepo.setFontSize(value) }
 
-    fun setReaderTheme(value: Int) = viewModelScope.launch { settingsRepo.setReaderTheme(value) }
+    /** Stored per book, so each book keeps its own background. */
+    fun setBackground(value: Int) = viewModelScope.launch {
+        settingsRepo.setReaderThemeFor(bookId, value)
+    }
 
     fun deleteChapter(chapter: Chapter) = viewModelScope.launch { repo.deleteChapter(chapter.id) }
 }

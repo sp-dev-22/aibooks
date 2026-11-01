@@ -28,6 +28,7 @@ import com.somdatt.aibooks.ui.library.LibraryScreen
 import com.somdatt.aibooks.ui.nav.Routes
 import com.somdatt.aibooks.ui.reader.ReaderScreen
 import com.somdatt.aibooks.ui.settings.SettingsScreen
+import com.somdatt.aibooks.ui.studio.ChapterEditorScreen
 import com.somdatt.aibooks.ui.studio.StudioScreen
 
 private data class Tab(val route: String, val labelRes: Int, val icon: ImageVector)
@@ -100,7 +101,26 @@ fun AppRoot(container: AppContainer) {
                     container = container,
                     bookId = bookId,
                     onBack = { navController.popBackStack() },
-                    onPreview = { navController.navigate(Routes.reader(bookId)) },
+                    onEditChapter = { navController.navigate(Routes.editor(bookId)) },
+                )
+            }
+            composable(
+                route = Routes.EDITOR,
+                arguments = listOf(
+                    navArgument("bookId") { type = NavType.LongType },
+                    navArgument("chapterId") {
+                        type = NavType.LongType
+                        defaultValue = -1L
+                    },
+                ),
+            ) { entry ->
+                val bookId = entry.arguments?.getLong("bookId") ?: 0L
+                val chapterId = entry.arguments?.getLong("chapterId") ?: -1L
+                ChapterEditorScreen(
+                    container = container,
+                    bookId = bookId,
+                    chapterId = chapterId.takeIf { it > 0L },
+                    onDone = { navController.popBackStack() },
                 )
             }
             composable(
@@ -112,6 +132,9 @@ fun AppRoot(container: AppContainer) {
                     container = container,
                     bookId = bookId,
                     onBack = { navController.popBackStack() },
+                    onEditChapter = { chapterId ->
+                        navController.navigate(Routes.editor(bookId, chapterId))
+                    },
                 )
             }
         }

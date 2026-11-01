@@ -5,11 +5,11 @@ import com.somdatt.aibooks.data.local.BookEntity
 import com.somdatt.aibooks.data.local.ChapterEntity
 import com.somdatt.aibooks.data.local.ChatDraftEntity
 import com.somdatt.aibooks.data.local.ChatMessageEntity
-import com.somdatt.aibooks.data.model.AppSettings
 import com.somdatt.aibooks.data.model.Book
 import com.somdatt.aibooks.data.model.BookSource
 import com.somdatt.aibooks.data.model.Chapter
 import com.somdatt.aibooks.data.model.ChatTurn
+import com.somdatt.aibooks.data.model.Preset
 import com.somdatt.aibooks.data.remote.GContent
 import com.somdatt.aibooks.data.remote.GPart
 import com.somdatt.aibooks.data.remote.GenerateRequest
@@ -217,14 +217,18 @@ class BookRepository(private val db: AppDatabase) {
 
     // --------------------------------------------------------------- Gemini IO
 
+    /**
+     * Generates a reply with one preset. A chat always names its own preset,
+     * so nothing here falls back to a global default.
+     */
     suspend fun generateText(
-        settings: AppSettings,
+        preset: Preset,
         history: List<ChatTurn>,
         prompt: String,
         attachedContext: String? = null,
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            require(settings.apiKey.isNotBlank()) { "MISSING_API_KEY" }
+            require(preset.apiKey.isNotBlank()) { "MISSING_API_KEY" }
 
             val contents = mutableListOf<GContent>()
             history.takeLast(12).forEach { turn ->
@@ -242,17 +246,17 @@ class BookRepository(private val db: AppDatabase) {
             contents += GContent(role = "user", parts = listOf(GPart(text = userText)))
 
             val systemText = buildString {
-                append(settings.systemPrompt)
+                append(preset.systemPrompt)
                 append("\n\nWrite the content in ")
-                append(settings.contentLanguage)
+                append(preset.contentLanguage)
                 append(". The reader is in ")
-                append(settings.region)
+                append(preset.region)
                 append("; use local context, spelling and units where relevant.")
             }
 
             val response = service.generateContent(
-                model = settings.textModel,
-                apiKey = settings.apiKey,
+                model = preset.textModel,
+                apiKey = preset.apiKey,
                 body = GenerateRequest(
                     contents = contents,
                     systemInstruction = GContent(parts = listOf(GPart(text = systemText))),
@@ -280,7 +284,7 @@ class BookRepository(private val db: AppDatabase) {
             onSuccess = { Result.success(it) },
             onFailure = { failure ->
                 if (failure is kotlinx.coroutines.CancellationException) throw failure
-                Result.failure(IllegalStateException(GeminiErrors.describe(failure, settings.textModel)))
+                Result.failure(IllegalStateException(GeminiErrors.describe(failure, preset.textModel)))
             },
         )
     }
