@@ -217,7 +217,8 @@ object BookImporter {
         val text = StringBuilder()
         for (stream in streams) {
             for (block in stream.split(Regex("""\bBT\b"""))) {
-                val body = block.substringBefore(Regex("""\bET\b"""))
+                val etMatch = Regex("""\bET\b""").find(block)
+                val body = if (etMatch != null) block.substring(0, etMatch.range.first) else block
                 val shown = extractShownStrings(body)
                 if (shown.isNotEmpty()) text.append(shown.joinToString(" ")).append('\n')
             }
@@ -314,8 +315,6 @@ object BookImporter {
         return out.toString()
     }
 
-    private companion object {
-        /** Largest EPUB (uncompressed total) accepted, to bound memory use. */
-        const val MAX_EPUB_BYTES = 50L * 1024 * 1024
-    }
+    /** Largest EPUB (uncompressed total) accepted, to bound memory use. */
+    private const val MAX_EPUB_BYTES = 50L * 1024 * 1024
 }
