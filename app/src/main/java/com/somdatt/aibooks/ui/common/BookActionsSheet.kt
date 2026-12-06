@@ -13,14 +13,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DesignServices
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -48,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.somdatt.aibooks.R
 import com.somdatt.aibooks.data.model.Book
+import com.somdatt.aibooks.data.model.BookSource
 import com.somdatt.aibooks.data.model.CoverDetails
 import com.somdatt.aibooks.di.AppContainer
 import com.somdatt.aibooks.ui.common.ReaderThemes
@@ -212,6 +216,47 @@ fun BookActionsSheet(
                 label = stringResource(R.string.book_actions_cover),
                 onClick = { editingCover = true },
             )
+            SheetAction(
+                icon = { Icon(Icons.Filled.EditNote, contentDescription = null) },
+                label = stringResource(R.string.book_actions_edit_details),
+                onClick = { editingCover = true },
+            )
+            if (!book.inLibrary) {
+                SheetAction(
+                    icon = { Icon(Icons.Filled.BookmarkAdd, contentDescription = null) },
+                    label = stringResource(R.string.book_actions_save_library),
+                    onClick = {
+                        scope.launch {
+                            container.books.setInLibrary(book.id, true)
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.saved_to_library),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                        onDismiss()
+                    },
+                )
+            } else if (book.source == BookSource.AI) {
+                // Only AI books can move back to Studio: the Studio list
+                // shows AI-source books, so an imported (USER) book moved
+                // there would vanish from both lists.
+                SheetAction(
+                    icon = { Icon(Icons.Filled.SwapHoriz, contentDescription = null) },
+                    label = stringResource(R.string.book_actions_move_studio),
+                    onClick = {
+                        scope.launch {
+                            container.books.setInLibrary(book.id, false)
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.moved_to_studio),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                        onDismiss()
+                    },
+                )
+            }
             SheetAction(
                 icon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
                 label = stringResource(R.string.book_actions_backup),
