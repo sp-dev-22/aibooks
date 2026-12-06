@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -36,10 +38,13 @@ import com.somdatt.aibooks.ui.common.CoverSwatch
 @Composable
 fun NewBookDialog(
     onDismiss: () -> Unit,
-    onConfirm: (title: String, style: Int) -> Unit,
+    onConfirm: (title: String, style: Int, voiceGender: String) -> Unit,
 ) {
     var title by remember { mutableStateOf("") }
     var style by remember { mutableIntStateOf(0) }
+    // "" = device default; "male" / "female" picks a matching voice when
+    // the book is read aloud (see TtsEngine.pickVoiceForGender).
+    var voiceGender by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -82,10 +87,32 @@ fun NewBookDialog(
                         }
                     }
                 }
+                Text(
+                    stringResource(R.string.new_book_voice),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = voiceGender.isEmpty(),
+                        onClick = { voiceGender = "" },
+                        label = { Text(stringResource(R.string.voice_default)) },
+                    )
+                    FilterChip(
+                        selected = voiceGender == "male",
+                        onClick = { voiceGender = "male" },
+                        label = { Text(stringResource(R.string.voice_male)) },
+                    )
+                    FilterChip(
+                        selected = voiceGender == "female",
+                        onClick = { voiceGender = "female" },
+                        label = { Text(stringResource(R.string.voice_female)) },
+                    )
+                }
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(title.ifBlank { "Untitled" }, style) }) {
+            Button(onClick = { onConfirm(title.ifBlank { "Untitled" }, style, voiceGender) }) {
                 Text(stringResource(R.string.new_book_start))
             }
         },
