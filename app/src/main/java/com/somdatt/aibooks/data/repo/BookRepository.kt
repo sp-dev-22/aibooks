@@ -1,5 +1,6 @@
 package com.somdatt.aibooks.data.repo
 
+import com.google.gson.Gson
 import com.somdatt.aibooks.data.local.AppDatabase
 import com.somdatt.aibooks.data.local.BookEntity
 import com.somdatt.aibooks.data.local.ChapterEntity
@@ -13,9 +14,11 @@ import com.somdatt.aibooks.data.model.Preset
 import com.somdatt.aibooks.data.remote.GContent
 import com.somdatt.aibooks.data.remote.GPart
 import com.somdatt.aibooks.data.remote.GenerateRequest
+import com.somdatt.aibooks.data.remote.GenerateResponse
 import com.somdatt.aibooks.data.remote.GenerationConfig
 import com.somdatt.aibooks.data.remote.GeminiClient
 import com.somdatt.aibooks.data.remote.GeminiErrors
+import com.somdatt.aibooks.util.DrawBlock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -27,6 +30,11 @@ class BookRepository(private val db: AppDatabase) {
     private val chatDao = db.chatDao()
     private val draftDao = db.chatDraftDao()
     private val service = GeminiClient.service
+
+    private companion object {
+        /** Longest a single imported chapter may be before it is split. */
+        const val MAX_IMPORT_CHAPTER_CHARS = 4000
+    }
 
     // ---------------------------------------------------------------- queries
 
@@ -110,7 +118,7 @@ class BookRepository(private val db: AppDatabase) {
         val body = content.trim()
         existing.firstOrNull { it.content.trim() == body }?.let { return it.id }
 
-        val position = chapterDao.countForBook(bookId)
+        val position = (chapterDao.maxPosition(bookId) ?: -1) + 1
         val id = chapterDao.insert(
             ChapterEntity(
                 bookId = bookId,
@@ -132,7 +140,98 @@ class BookRepository(private val db: AppDatabase) {
     }
 
     suspend fun deleteChapter(chapterId: Long) {
-        chapterDao.byId(chapterId)?.let { chapterDao.delete(it) }
+        val chapter = chapterDao.byId(chapterId) ?: return
+        chapterDao.delete(chapter)
+        // Close the gap: positions must stay 0..n-1 in order, otherwise the
+        // next add (max + 1) would leave a hole and the Reader would skip.
+        renumberChapters(chapter.bookId)
+    }
+
+    /** Rewrites a book's chapter positions to 0..n-1 in current order. */
+    suspend fun renumberChapters(bookId: Long) {
+        chapterDao.byBook(bookId).forEachIndexed { index, chapter ->
+            if (chapter.position != index) chapterDao.setPosition(chapter.id, index)
+        }
+    }
+
+    /**
+     * Imports a whole book from plain text (EPUB / PDF / TXT, already
+     * extracted by [com.somdatt.aibooks.util.BookImporter]). The text is
+     * split into chapters on headings ("Chapter N" / "अध्याय" / "Part" /
+     * "Section") or, without headings, every ~4000 characters at a blank
+     * line. The book goes straight into the Library ([BookSource.USER]
+     * books are `inLibrary` by [createBook] logic).
+     */
+    suspend fun importBook(
+        title: String,
+        content: String,
+        language: String,
+        source: BookSource = BookSource.USER,
+    ): Long {
+        val bookId = createBook(
+            title = title,
+            coverStyle = 0,
+            language = language,
+            source = source,
+        )
+        for ((chapterTitle, body) in splitIntoChapters(content)) {
+            addChapter(bookId, chapterTitle, body)
+        }
+        return bookId
+    }
+
+    /** Splits imported text into (title, body) chapters, max ~4000 chars each. */
+    private fun splitIntoChapters(content: String): List<Pair<String, String>> {
+        val text = content.replace("\r\n", "\n").replace('\r', '\n').trim()
+        if (text.isEmpty()) return listOf("Chapter 1" to "")
+
+        val heading = Regex(
+            "^(अध्याय|खंड|भाग|chapter|part|section)\\b.*",
+            RegexOption.IGNORE_CASE,
+        )
+        val numbered = Regex("^\\d+[.)]\\s+.*")
+
+        // First pass: cut at headings.
+        val sections = mutableListOf<String>()
+        val current = StringBuilder()
+        for (line in text.lines()) {
+            val trimmed = line.trim()
+            if ((heading.matches(trimmed) || numbered.matches(trimmed)) && current.isNotBlank()) {
+                sections += current.toString().trim()
+                current.clear()
+            }
+            current.appendLine(line)
+        }
+        if (current.isNotBlank()) sections += current.toString().trim()
+
+        // Second pass: cut over-long sections at blank lines (~4000 chars).
+        val chapters = mutableListOf<Pair<String, String>>()
+        for (section in sections) {
+            if (section.length <= MAX_IMPORT_CHAPTER_CHARS) {
+                chapters += titleAndBody(section, chapters.size + 1)
+            } else {
+                var rest = section
+                while (rest.length > MAX_IMPORT_CHAPTER_CHARS) {
+                    val cut = rest.lastIndexOf("\n\n", MAX_IMPORT_CHAPTER_CHARS)
+                        .takeIf { it > MAX_IMPORT_CHAPTER_CHARS / 2 }
+                        ?: MAX_IMPORT_CHAPTER_CHARS
+                    chapters += titleAndBody(rest.substring(0, cut).trim(), chapters.size + 1)
+                    rest = rest.substring(cut).trim()
+                }
+                if (rest.isNotBlank()) chapters += titleAndBody(rest, chapters.size + 1)
+            }
+        }
+        return chapters.ifEmpty { listOf("Chapter 1" to text) }
+    }
+
+    /** Lifts a heading line out of a chunk as its title, like ChapterText does. */
+    private fun titleAndBody(chunk: String, number: Int): Pair<String, String> {
+        val (title, body) = com.somdatt.aibooks.util.ChapterText.titleAndBody(chunk)
+        return if (title == "Chapter" && body == chunk.trim()) {
+            "Chapter $number" to chunk.trim()
+        } else {
+            title to body
+        }
     }
 
     // ------------------------------------------------------------------- chat
@@ -218,6 +317,50 @@ class BookRepository(private val db: AppDatabase) {
     // --------------------------------------------------------------- Gemini IO
 
     /**
+     * The request every Gemini call in this repo sends, streaming or not:
+     * the last 12 turns, the new prompt, any attached book, and the preset's
+     * system prompt plus the draw-block instructions (see [DrawBlock]).
+     */
+    private fun buildGenerateRequest(
+        preset: Preset,
+        history: List<ChatTurn>,
+        prompt: String,
+        attachedContext: String? = null,
+    ): GenerateRequest {
+        val contents = mutableListOf<GContent>()
+        history.takeLast(12).forEach { turn ->
+            val role = if (turn.role == ChatTurn.ROLE_AI) "model" else "user"
+            contents += GContent(role = role, parts = listOf(GPart(text = turn.text)))
+        }
+
+        val userText = buildString {
+            append(prompt)
+            if (!attachedContext.isNullOrBlank()) {
+                append("\n\n--- Attached book context ---\n")
+                append(attachedContext)
+            }
+        }
+        contents += GContent(role = "user", parts = listOf(GPart(text = userText)))
+
+        val systemText = buildString {
+            append(preset.systemPrompt)
+            append("\n\nWrite the content in ")
+            append(preset.contentLanguage)
+            append(". The reader is in ")
+            append(preset.region)
+            append("; use local context, spelling and units where relevant.")
+            append("\n\n")
+            append(DrawBlock.SYSTEM_PROMPT)
+        }
+
+        return GenerateRequest(
+            contents = contents,
+            systemInstruction = GContent(parts = listOf(GPart(text = systemText))),
+            generationConfig = GenerationConfig(temperature = 0.9f, maxOutputTokens = 8192),
+        )
+    }
+
+    /**
      * Generates a reply with one preset. A chat always names its own preset,
      * so nothing here falls back to a global default.
      */
@@ -230,38 +373,10 @@ class BookRepository(private val db: AppDatabase) {
         runCatching {
             require(preset.apiKey.isNotBlank()) { "MISSING_API_KEY" }
 
-            val contents = mutableListOf<GContent>()
-            history.takeLast(12).forEach { turn ->
-                val role = if (turn.role == ChatTurn.ROLE_AI) "model" else "user"
-                contents += GContent(role = role, parts = listOf(GPart(text = turn.text)))
-            }
-
-            val userText = buildString {
-                append(prompt)
-                if (!attachedContext.isNullOrBlank()) {
-                    append("\n\n--- Attached book context ---\n")
-                    append(attachedContext)
-                }
-            }
-            contents += GContent(role = "user", parts = listOf(GPart(text = userText)))
-
-            val systemText = buildString {
-                append(preset.systemPrompt)
-                append("\n\nWrite the content in ")
-                append(preset.contentLanguage)
-                append(". The reader is in ")
-                append(preset.region)
-                append("; use local context, spelling and units where relevant.")
-            }
-
             val response = service.generateContent(
                 model = preset.textModel,
                 apiKey = preset.apiKey,
-                body = GenerateRequest(
-                    contents = contents,
-                    systemInstruction = GContent(parts = listOf(GPart(text = systemText))),
-                    generationConfig = GenerationConfig(temperature = 0.9f, maxOutputTokens = 8192),
-                ),
+                body = buildGenerateRequest(preset, history, prompt, attachedContext),
             )
             val text = response.candidates?.firstOrNull()?.content?.parts
                 ?.mapNotNull { it.text }
@@ -287,6 +402,62 @@ class BookRepository(private val db: AppDatabase) {
                 Result.failure(IllegalStateException(GeminiErrors.describe(failure, preset.textModel)))
             },
         )
+    }
+
+    /**
+     * The streaming twin of [generateText]: the same request body, but the
+     * reply arrives chunk by chunk and [onPartial] is called with the whole
+     * accumulated text after every chunk, so the chat can show it live.
+     *
+     * Any streaming failure — the endpoint, the SSE parse, an empty stream —
+     * falls back to [generateText] and returns its result, so a failed
+     * stream never loses the reply.
+     */
+    suspend fun generateTextStream(
+        preset: Preset,
+        history: List<ChatTurn>,
+        prompt: String,
+        attachedContext: String? = null,
+        onPartial: (String) -> Unit,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val streamed = runCatching {
+            require(preset.apiKey.isNotBlank()) { "MISSING_API_KEY" }
+            val gson = Gson()
+            val accumulated = StringBuilder()
+            service.streamGenerateContent(
+                model = preset.textModel,
+                apiKey = preset.apiKey,
+                body = buildGenerateRequest(preset, history, prompt, attachedContext),
+            ).use { body ->
+                body.byteStream().bufferedReader().useLines { lines ->
+                    for (raw in lines) {
+                        val line = raw.trim()
+                        if (!line.startsWith("data:")) continue
+                        val json = line.removePrefix("data:").trim()
+                        if (json.isEmpty() || json == "[DONE]") continue
+                        val chunk = runCatching {
+                            gson.fromJson(json, GenerateResponse::class.java)
+                                .candidates?.firstOrNull()?.content?.parts
+                                ?.mapNotNull { it.text }
+                                ?.joinToString("")
+                        }.getOrNull().orEmpty()
+                        if (chunk.isNotEmpty()) {
+                            accumulated.append(chunk)
+                            onPartial(accumulated.toString())
+                        }
+                    }
+                }
+            }
+            val text = accumulated.toString().trim()
+            if (text.isBlank()) {
+                error("Gemini returned an empty reply. Try again or change the model in Settings.")
+            }
+            text
+        }
+        if (streamed.isSuccess) return@withContext Result.success(streamed.getOrThrow())
+        val failure = streamed.exceptionOrNull()
+        if (failure is kotlinx.coroutines.CancellationException) throw failure
+        generateText(preset, history, prompt, attachedContext)
     }
 }
 

@@ -49,6 +49,9 @@ class SettingsRepository(private val context: Context) {
         val fontSize = floatPreferencesKey("font_size")
         val readerTheme = intPreferencesKey("reader_theme")
         val ttsVoice = stringPreferencesKey("tts_voice")
+        val ttsRate = floatPreferencesKey("tts_rate")
+        val ttsPitch = floatPreferencesKey("tts_pitch")
+        val lastSeenVersion = stringPreferencesKey("last_seen_version")
     }
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map { it.toSettings() }
@@ -102,8 +105,75 @@ class SettingsRepository(private val context: Context) {
         prefs.remove(lockKey(bookId))
         prefs.remove(readerBgKey(bookId))
         prefs.remove(presetKey(bookId))
+        prefs.remove(ttsVoiceGenderKey(bookId))
+        prefs.remove(ttsVoiceNameKey(bookId))
+        prefs.remove(ttsRateKey(bookId))
+        prefs.remove(ttsPitchKey(bookId))
     }
     suspend fun setTtsVoice(value: String) = edit { it[Keys.ttsVoice] = value }
+
+    suspend fun setTtsRate(value: Float) = edit { it[Keys.ttsRate] = value }
+
+    suspend fun setTtsPitch(value: Float) = edit { it[Keys.ttsPitch] = value }
+
+    // ------------------------------------------------------- last seen version
+
+    /** App version the What's New popup was last shown for. */
+    val lastSeenVersion: Flow<String> = context.settingsStore.data.map { prefs ->
+        prefs[Keys.lastSeenVersion] ?: ""
+    }
+
+    suspend fun setLastSeenVersion(value: String) = edit { it[Keys.lastSeenVersion] = value }
+
+    // ------------------------------------------------------- per-book TTS voice
+
+    /**
+     * Which voice gender a book reads aloud in ("male" / "female" / "").
+     * Empty means no per-book choice: the global voice is used.
+     */
+    fun ttsVoiceGenderFor(bookId: Long): Flow<String> = context.settingsStore.data.map { prefs ->
+        prefs[ttsVoiceGenderKey(bookId)] ?: ""
+    }
+
+    suspend fun setTtsVoiceGender(bookId: Long, value: String) = edit { prefs ->
+        if (value.isBlank()) prefs.remove(ttsVoiceGenderKey(bookId))
+        else prefs[ttsVoiceGenderKey(bookId)] = value
+    }
+
+    /** A specific voice name picked for one book, or "" for the global voice. */
+    fun ttsVoiceNameFor(bookId: Long): Flow<String> = context.settingsStore.data.map { prefs ->
+        prefs[ttsVoiceNameKey(bookId)] ?: ""
+    }
+
+    suspend fun setTtsVoiceName(bookId: Long, value: String) = edit { prefs ->
+        if (value.isBlank()) prefs.remove(ttsVoiceNameKey(bookId))
+        else prefs[ttsVoiceNameKey(bookId)] = value
+    }
+
+    // ------------------------------------------------- per-book TTS rate/pitch
+
+    /**
+     * Reading speed for one book. Falls back to the global [AppSettings.ttsRate]
+     * when the book has no override of its own.
+     */
+    fun ttsRateFor(bookId: Long): Flow<Float> = context.settingsStore.data.map { prefs ->
+        prefs[ttsRateKey(bookId)] ?: prefs[Keys.ttsRate] ?: AppSettings().ttsRate
+    }
+
+    suspend fun setTtsRateFor(bookId: Long, value: Float) = edit { it[ttsRateKey(bookId)] = value }
+
+    /** Reading pitch for one book, falling back to the global [AppSettings.ttsPitch]. */
+    fun ttsPitchFor(bookId: Long): Flow<Float> = context.settingsStore.data.map { prefs ->
+        prefs[ttsPitchKey(bookId)] ?: prefs[Keys.ttsPitch] ?: AppSettings().ttsPitch
+    }
+
+    suspend fun setTtsPitchFor(bookId: Long, value: Float) =
+        edit { it[ttsPitchKey(bookId)] = value }
+
+    /** Remove the per-book overrides so the book follows the global rate/pitch again. */
+    suspend fun clearTtsRateFor(bookId: Long) = edit { it.remove(ttsRateKey(bookId)) }
+
+    suspend fun clearTtsPitchFor(bookId: Long) = edit { it.remove(ttsPitchKey(bookId)) }
 
     // ------------------------------------------------------- continue marks
 
@@ -187,6 +257,10 @@ class SettingsRepository(private val context: Context) {
     private fun lockKey(bookId: Long) = stringPreferencesKey(LOCK_PREFIX + bookId)
     private fun readerBgKey(bookId: Long) = intPreferencesKey(READER_BG_PREFIX + bookId)
     private fun presetKey(bookId: Long) = longPreferencesKey(CHAT_PRESET_PREFIX + bookId)
+    private fun ttsVoiceGenderKey(bookId: Long) = stringPreferencesKey("tts_voice_gender_$bookId")
+    private fun ttsVoiceNameKey(bookId: Long) = stringPreferencesKey("tts_voice_name_$bookId")
+    private fun ttsRateKey(bookId: Long) = floatPreferencesKey("tts_rate_$bookId")
+    private fun ttsPitchKey(bookId: Long) = floatPreferencesKey("tts_pitch_$bookId")
 
     /** A convenience lock, not encryption: the PIN is never stored in clear. */
     private fun hash(pin: String, bookId: Long): String {
@@ -216,6 +290,8 @@ class SettingsRepository(private val context: Context) {
             fontSize = this[Keys.fontSize] ?: defaults.fontSize,
             readerTheme = this[Keys.readerTheme] ?: defaults.readerTheme,
             ttsVoice = this[Keys.ttsVoice] ?: defaults.ttsVoice,
+            ttsRate = this[Keys.ttsRate] ?: defaults.ttsRate,
+            ttsPitch = this[Keys.ttsPitch] ?: defaults.ttsPitch,
             appLock = this[appLockKey] ?: defaults.appLock,
         )
     }
