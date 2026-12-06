@@ -144,4 +144,55 @@
     <string name="cover_edition">संस्करण या वर्ष</string>
     <string name="cover_details_help">ये पंक्तियाँ कवर पर, और एक्सपोर्ट की गई PDF के कवर पेज पर बनाई जाती हैं।</string>
     <string name="book_actions_cover">कवर एडिट करें</string>
+
+    <!-- v1.8.1.0: इंपोर्ट, खोज व क्रम, प्रगति, TTS, नया क्या है -->
+    <string name="import_book">किताब इंपोर्ट करें</string>
+    <string name="import_adding">इंपोर्ट अभी जोड़ा जा रहा है</string>
+    <string name="import_done">किताब इंपोर्ट हो गई</string>
+    <string name="import_failed">वह फाइल इंपोर्ट नहीं हो सकी</string>
+    <string name="library_search_hint">टाइटल या लेखक से खोजें</string>
+    <string name="library_sort">क्रमबद्ध करें</string>
+    <string name="sort_title">टाइटल A–Z</string>
+    <string name="sort_newest">नई पहले</string>
+    <string name="sort_oldest">पुरानी पहले</string>
+    <string name="sort_progress">प्रगति</string>
+    <string name="library_stats">%1$d किताबें · %2$d पूरी · %3$d जारी · ≈ %4$d पेज पढ़े</string>
+    <string name="library_progress">%1$d%% पढ़ी</string>
+    <string name="chip_in_library">लाइब्रेरी में</string>
+    <string name="chip_in_studio">स्टूडियो में</string>
+    <string name="book_actions_save_library">लाइब्रेरी में सेव करें</string>
+    <string name="book_actions_move_studio">स्टूडियो में ले जाएँ</string>
+    <string name="book_actions_edit_details">जानकारी एडिट करें</string>
+    <string name="saved_to_library">लाइब्रेरी में सेव हुई</string>
+    <string name="moved_to_studio">स्टूडियो में ले जाया गया — एडिट करने या चैप्टर जोड़ने के लिए वहाँ खोलें</string>
+    <string name="settings_tts_speed">पढ़ने की गति</string>
+    <string name="settings_tts_pitch">सुर (पिच)</string>
+    <string name="tts_use_global">ग्लोबल जैसा रखें</string>
+    <string name="reader_tts_title">पढ़ने की गति और सुर</string>
+    <string name="reader_speed">गति</string>
+    <string name="reader_pitch">सुर</string>
+    <string name="reader_draw_label">चित्र</string>
+    <string name="whats_new_title">v1.8.1.0 में नया क्या है</string>
+    <string name="whats_new_body">• किताब इंपोर्ट करें — डिवाइस से EPUB, PDF या TXT फाइल खोलें।\n• स्ट्रीमिंग जवाब — Gemini लिखते ही चैप्टर दिखने लगता है।\n• लाइब्रेरी में खोजें और क्रमबद्ध करें, हर किताब पर पढ़ने की प्रगति देखें।\n• पढ़ने की गति और सुर — सभी किताबों के लिए या किसी एक किताब के लिए।\n• चैप्टर में draw ब्लॉक से चित्र बनाएँ, जो रीडर और PDF में दिखेंगे।\n• किताब में सेव करने से पहले चैप्टर का प्रीव्यू देखें।\n• किताबों को स्टूडियो और लाइब्रेरी के बीच ले जाएँ।\n• रिलीज़ अब अपने आप बनते हैं।</string>
+    <string name="whats_new_close">ठीक है</string>
+    <string name="settings_whats_new">नया क्या है</string>
+    <string name="settings_check_update">अपडेट जाँचें</string>
+    <string name="settings_version">संस्करण v%1$s</string>
+    <string name="new_book_voice">पढ़ने वाली आवाज़</string>
+    <string name="voice_default">डिफ़ॉल्ट</string>
+    <string name="voice_male">पुरुष</string>
+    <string name="voice_female">महिला</string>
+    <string name="api_key_needed_title">Gemini API key chahiye</string>
+    <string name="api_key_needed_body">Gemini API key chahiye. AiBooks me koi API key nahi hai — apni khud ki Gemini API key Settings → Presets (ya Settings → API key) me dalen, phir dobara bhejen.</string>
+    <string name="api_key_needed_toast">Gemini API key chahiye — apni key Settings → Presets me dalen</string>
+    <string name="open_settings">Settings kholen</string>
+    <string name="voice_for_this_book">Is kitab ki awaaz</string>
+    <string name="voice_for_this_book_body">Ye kitab kis awaaz me padhi jaye?</string>
+    <string name="draw_help_title">Tasveer kaise joden</string>
+    <string name="draw_help_hide">Chhupayen: Tasveer kaise joden</string>
+    <string name="draw_help_body">Chapter ke text me ```draw block se tasveer joden. Har line me ek shape, coordinates 0-100. Udaharan: ```draw — circle cx=50 cy=40 r=25 fill=#FF5722 — rect x=15 y=65 w=70 h=20 fill=#2196F3 — text x=50 y=80 \u201cHello\u201d size=14 fill=#FFFFFF. Shapes: circle, rect, ellipse, line, text, poly. Gemini se tasveer mangen, wo bhi aise hi banayega.</string>
+    <string name="preview_chapter">Chapter ka preview</string>
+    <string name="insert_draw_block">Draw block dalen</string>
+    <string name="draw_block_help">```draw block se banayen: circle, rect, line, text aur aur bhi, coordinates 0-100.</string>
+    <string name="no_presets_template">Abhi koi preset nahi hai — neeche ek template diya gaya hai. Use karne ke liye apni Gemini API key Settings → Presets me dalen.</string>
 </resources>
