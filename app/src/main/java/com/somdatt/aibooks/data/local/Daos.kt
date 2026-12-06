@@ -58,6 +58,14 @@ interface ChapterDao {
     @Query("SELECT COUNT(*) FROM chapters WHERE bookId = :bookId")
     suspend fun countForBook(bookId: Long): Int
 
+    /** Highest chapter position in a book, or null when it has no chapters. */
+    @Query("SELECT MAX(position) FROM chapters WHERE bookId = :bookId")
+    suspend fun maxPosition(bookId: Long): Int?
+
+    /** Moves one chapter to a new position (used when renumbering). */
+    @Query("UPDATE chapters SET position = :position WHERE id = :id")
+    suspend fun setPosition(id: Long, position: Int)
+
     @Query("DELETE FROM chapters WHERE bookId = :bookId")
     suspend fun deleteForBook(bookId: Long)
 }

@@ -9,12 +9,6 @@ data class BookEntity(
     val title: String,
     val author: String,
     val description: String,
-    /**
-     * Legacy column. The Audio-Book type was removed together with AI TTS,
-     * so every book is an E-Book now. The column is kept so existing
-     * installs do not need a table rebuild.
-     */
-    val type: String = "EBOOK",
     val source: String,
     val coverStyle: Int,
     val language: String,
@@ -30,8 +24,6 @@ data class ChapterEntity(
     val position: Int,
     val title: String,
     val content: String,
-    /** Legacy column: AI-generated audio was removed. */
-    val audioPath: String? = null,
     val createdAt: Long,
 )
 

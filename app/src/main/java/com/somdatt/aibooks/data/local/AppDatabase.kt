@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ChatDraftEntity::class,
         PresetEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -65,14 +65,61 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Drops the two columns left over from the removed Audio-Book
+         * feature (`books.type` and `chapters.audioPath`). Both tables are
+         * rebuilt without those columns and every other column is copied
+         * across, so no book or chapter data is lost. There is no
+         * destructive fallback any more: a missing migration must fail
+         * loudly instead of silently wiping the library.
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `books_new` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`title` TEXT NOT NULL, `author` TEXT NOT NULL, " +
+                        "`description` TEXT NOT NULL, `source` TEXT NOT NULL, " +
+                        "`coverStyle` INTEGER NOT NULL, `language` TEXT NOT NULL, " +
+                        "`inLibrary` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "INSERT INTO `books_new` " +
+                        "(`id`, `title`, `author`, `description`, `source`, " +
+                        "`coverStyle`, `language`, `inLibrary`, `createdAt`, `updatedAt`) " +
+                        "SELECT `id`, `title`, `author`, `description`, `source`, " +
+                        "`coverStyle`, `language`, `inLibrary`, `createdAt`, `updatedAt` " +
+                        "FROM `books`",
+                )
+                db.execSQL("DROP TABLE `books`")
+                db.execSQL("ALTER TABLE `books_new` RENAME TO `books`")
+
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `chapters_new` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`bookId` INTEGER NOT NULL, `position` INTEGER NOT NULL, " +
+                        "`title` TEXT NOT NULL, `content` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "INSERT INTO `chapters_new` " +
+                        "(`id`, `bookId`, `position`, `title`, `content`, `createdAt`) " +
+                        "SELECT `id`, `bookId`, `position`, `title`, `content`, `createdAt` " +
+                        "FROM `chapters`",
+                )
+                db.execSQL("DROP TABLE `chapters`")
+                db.execSQL("ALTER TABLE `chapters_new` RENAME TO `chapters`")
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 AppDatabase::class.java,
                 "aibooks.db",
             )
-                .addMigrations(MIGRATION_1_2)
-                .fallbackToDestructiveMigration()
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }
