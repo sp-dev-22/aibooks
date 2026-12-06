@@ -1,5 +1,7 @@
 package com.somdatt.aibooks.ui.settings
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,8 +22,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -55,16 +59,20 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.somdatt.aibooks.BuildConfig
 import com.somdatt.aibooks.R
 import com.somdatt.aibooks.data.model.Preset
 import com.somdatt.aibooks.data.repo.RestoreMode
 import com.somdatt.aibooks.di.AppContainer
+import com.somdatt.aibooks.ui.WhatsNewDialog
 import com.somdatt.aibooks.ui.common.ScreenHeader
 import com.somdatt.aibooks.ui.lock.AppLock
 import com.somdatt.aibooks.util.Documents
 import com.somdatt.aibooks.util.Locales
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+private const val RELEASES_URL = "https://github.com/sp-dev-22/aibooks/releases"
 
 @Composable
 fun SettingsScreen(container: AppContainer) {
@@ -78,6 +86,7 @@ fun SettingsScreen(container: AppContainer) {
     val scope = rememberCoroutineScope()
 
     var showSavePreset by remember { mutableStateOf(false) }
+    var showWhatsNew by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<Preset?>(null) }
     var deleteTarget by remember { mutableStateOf<Preset?>(null) }
     var pendingRestore by remember { mutableStateOf<String?>(null) }
@@ -385,6 +394,58 @@ fun SettingsScreen(container: AppContainer) {
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            Text(
+                "${stringResource(R.string.settings_tts_speed)}: ${"%.2f".format(current.ttsRate)}×",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Slider(
+                value = current.ttsRate,
+                onValueChange = { value -> vm.setTtsRate(value) },
+                valueRange = 0.5f..2.0f,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                "${stringResource(R.string.settings_tts_pitch)}: ${"%.2f".format(current.ttsPitch)}×",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Slider(
+                value = current.ttsPitch,
+                onValueChange = { value -> vm.setTtsPitch(value) },
+                valueRange = 0.5f..2.0f,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedButton(
+                onClick = { showWhatsNew = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.NewReleases, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(
+                    stringResource(R.string.settings_whats_new),
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+            OutlinedButton(
+                onClick = {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_URL)),
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(
+                    stringResource(R.string.settings_check_update),
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+            Text(
+                text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
             Button(
                 onClick = { vm.save() },
                 modifier = Modifier
@@ -394,6 +455,10 @@ fun SettingsScreen(container: AppContainer) {
                 Text(stringResource(R.string.action_save))
             }
         }
+    }
+
+    if (showWhatsNew) {
+        WhatsNewDialog(onDismiss = { showWhatsNew = false })
     }
 
     if (showSavePreset) {

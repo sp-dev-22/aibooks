@@ -28,6 +28,8 @@ data class SettingsForm(
     val contentLanguage: String = "",
     val region: String = "",
     val ttsVoice: String = "",
+    val ttsRate: Float = 1.0f,
+    val ttsPitch: Float = 1.0f,
     val fontSize: Float = 18f,
     val uiLanguage: String = "en",
     val appLock: Boolean = false,
@@ -58,6 +60,8 @@ class SettingsViewModel(
                 contentLanguage = stored.contentLanguage,
                 region = stored.region,
                 ttsVoice = stored.ttsVoice,
+                ttsRate = stored.ttsRate,
+                ttsPitch = stored.ttsPitch,
                 fontSize = stored.fontSize,
                 uiLanguage = stored.uiLanguage,
                 appLock = stored.appLock,
@@ -82,11 +86,28 @@ class SettingsViewModel(
                 contentLanguage = stored.contentLanguage,
                 region = stored.region,
                 ttsVoice = stored.ttsVoice,
+                ttsRate = stored.ttsRate,
+                ttsPitch = stored.ttsPitch,
                 fontSize = stored.fontSize,
                 uiLanguage = stored.uiLanguage,
                 appLock = stored.appLock,
             )
         }
+    }
+
+    /**
+     * Read-aloud speed and pitch apply at once, not on Save: they are the
+     * values the next read-aloud actually uses, so a slider that waits for
+     * Save would feel broken.
+     */
+    fun setTtsRate(value: Float) {
+        edit { it.copy(ttsRate = value) }
+        viewModelScope.launch { repo.setTtsRate(value) }
+    }
+
+    fun setTtsPitch(value: Float) {
+        edit { it.copy(ttsPitch = value) }
+        viewModelScope.launch { repo.setTtsPitch(value) }
     }
 
     /** Takes effect at once, so the user sees the lock on the next return. */
@@ -110,6 +131,8 @@ class SettingsViewModel(
             repo.setContentLanguage(form.contentLanguage.trim())
             repo.setRegion(form.region.trim())
             repo.setTtsVoice(form.ttsVoice.trim())
+            repo.setTtsRate(form.ttsRate)
+            repo.setTtsPitch(form.ttsPitch)
             repo.setFontSize(form.fontSize)
             repo.setUiLanguage(form.uiLanguage)
             repo.setAppLockEnabled(form.appLock)
