@@ -87,6 +87,11 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          files: apks/*-release.apk
+          # The artifact preserves the build output directories, so the APK
+          # lands at apks/app/build/outputs/apk/release/*.apk — a recursive
+          # glob is required. fail_on_unmatched_files stops a silent
+          # no-APK release from ever passing again.
+          files: apks/**/*-release.apk
+          fail_on_unmatched_files: true
           name: ${{ github.ref_name }} — AiBooks
           generate_release_notes: true
