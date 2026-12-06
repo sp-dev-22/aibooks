@@ -174,4 +174,55 @@
     <string name="restore_undo">Undo last restore</string>
     <string name="restore_undone">Your previous data is back</string>
     <string name="restore_no_snapshot">Nothing to undo</string>
+
+    <!-- v1.8.1.0: import, search &amp; sort, progress, TTS, What's New -->
+    <string name="import_book">Import book</string>
+    <string name="import_adding">Import is being added</string>
+    <string name="import_done">Book imported</string>
+    <string name="import_failed">That file could not be imported</string>
+    <string name="library_search_hint">Search by title or author</string>
+    <string name="library_sort">Sort</string>
+    <string name="sort_title">Title A–Z</string>
+    <string name="sort_newest">Newest</string>
+    <string name="sort_oldest">Oldest</string>
+    <string name="sort_progress">Progress</string>
+    <string name="library_stats">%1$d books · %2$d finished · %3$d in progress · ≈ %4$d pages read</string>
+    <string name="library_progress">%1$d%% read</string>
+    <string name="chip_in_library">In Library</string>
+    <string name="chip_in_studio">In Studio</string>
+    <string name="book_actions_save_library">Save to Library</string>
+    <string name="book_actions_move_studio">Move to Studio</string>
+    <string name="book_actions_edit_details">Edit details</string>
+    <string name="saved_to_library">Saved to Library</string>
+    <string name="moved_to_studio">Moved to Studio — open it there to edit / add chapters</string>
+    <string name="settings_tts_speed">Read aloud speed</string>
+    <string name="settings_tts_pitch">Pitch</string>
+    <string name="tts_use_global">Use global</string>
+    <string name="reader_tts_title">Read-aloud speed &amp; pitch</string>
+    <string name="reader_speed">Speed</string>
+    <string name="reader_pitch">Pitch</string>
+    <string name="reader_draw_label">Drawing</string>
+    <string name="whats_new_title">What’s new in v1.8.1.0</string>
+    <string name="whats_new_body">• Import books — open EPUB, PDF or TXT files from your device.\n• Streaming replies — chapters appear as Gemini writes them.\n• Search &amp; sort in the Library, with reading progress on every book.\n• Read-aloud speed &amp; pitch, for all books or for one book.\n• Draw pictures inside a chapter with draw blocks, shown in the reader and in the PDF.\n• Preview a chapter before saving it to the book.\n• Move books between Studio and Library.\n• Releases are now built automatically.</string>
+    <string name="whats_new_close">Got it</string>
+    <string name="settings_whats_new">What’s new</string>
+    <string name="settings_check_update">Check for updates</string>
+    <string name="settings_version">Version v%1$s</string>
+    <string name="new_book_voice">Read-aloud voice</string>
+    <string name="voice_default">Default</string>
+    <string name="voice_male">Male</string>
+    <string name="voice_female">Female</string>
+    <string name="api_key_needed_title">Gemini API key needed</string>
+    <string name="api_key_needed_body">Gemini API key chahiye. AiBooks does not include an API key — enter your own Gemini API key in Settings → Presets (or Settings → API key), then send again.</string>
+    <string name="api_key_needed_toast">Gemini API key needed — add your own key in Settings → Presets</string>
+    <string name="open_settings">Open Settings</string>
+    <string name="voice_for_this_book">Voice for this book</string>
+    <string name="voice_for_this_book_body">Which voice should read this book aloud?</string>
+    <string name="draw_help_title">How to add pictures</string>
+    <string name="draw_help_hide">Hide: How to add pictures</string>
+    <string name="draw_help_body">Add a picture with a ```draw block in the chapter text. One shape per line, coordinates 0-100. Example: ```draw — circle cx=50 cy=40 r=25 fill=#FF5722 — rect x=15 y=65 w=70 h=20 fill=#2196F3 — text x=50 y=80 \u201cHello\u201d size=14 fill=#FFFFFF. Shapes: circle, rect, ellipse, line, text, poly. Ask Gemini for a picture and it will draw one the same way.</string>
+    <string name="preview_chapter">Preview chapter</string>
+    <string name="insert_draw_block">Insert draw block</string>
+    <string name="draw_block_help">Draw with a ```draw block: circle, rect, line, text and more, coordinates 0-100.</string>
+    <string name="no_presets_template">No presets yet — a template is offered below. Add your own Gemini API key in Settings → Presets to use it.</string>
 </resources>
