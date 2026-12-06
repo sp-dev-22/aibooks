@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TextFields
@@ -59,6 +62,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -79,10 +86,13 @@ import com.somdatt.aibooks.playback.SpeechChunker
 import com.somdatt.aibooks.playback.TtsController
 import com.somdatt.aibooks.playback.TtsEngine
 import com.somdatt.aibooks.playback.TtsService
+import com.somdatt.aibooks.ui.common.CoverEditorDialog
 import com.somdatt.aibooks.ui.common.ReaderSurface
 import com.somdatt.aibooks.ui.common.ReaderTheme
 import com.somdatt.aibooks.ui.common.ReaderThemes
+import com.somdatt.aibooks.util.DrawBlock
 import com.somdatt.aibooks.util.RichText
+import android.graphics.Paint
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,12 +113,21 @@ fun ReaderScreen(
     val bookmark by vm.bookmark.collectAsState()
     val ttsState by TtsController.state.collectAsState()
     val ttsError by TtsController.error.collectAsState()
+    // Effective read-aloud values for this book: the per-book override
+    // when one is set, otherwise the global values (the flows already
+    // resolve that fallback — see ReaderViewModel).
+    val bookTtsRate by vm.ttsRate.collectAsState()
+    val bookTtsPitch by vm.ttsPitch.collectAsState()
+    val bookTtsGender by vm.ttsGender.collectAsState()
+    val bookTtsVoiceName by vm.ttsVoiceName.collectAsState()
+    val coverDetails by vm.coverDetails.collectAsState()
 
     var chapterIndex by rememberSaveable { mutableIntStateOf(0) }
     var page by rememberSaveable { mutableIntStateOf(0) }
     var restored by rememberSaveable { mutableStateOf(false) }
     var showChapters by remember { mutableStateOf(false) }
     var showDisplay by remember { mutableStateOf(false) }
+    var editingDetails by remember { mutableStateOf(false) }
     var pendingChapterDelete by remember { mutableStateOf<Chapter?>(null) }
 
     val theme = ReaderThemes.byId(background)
@@ -177,9 +196,20 @@ fun ReaderScreen(
             text = RichText.plain(current.content),
             startChunkIndex = fromChunk,
             language = settings.contentLanguage,
-            voice = settings.ttsVoice.ifBlank { null },
+            // Per-book voice name first, then the global voice, then the
+            // engine default. Gender comes from the voice chosen when the
+            // book was created; the engine falls back silently when no
+            // installed voice matches it.
+            voice = bookTtsVoiceName.ifBlank { settings.ttsVoice.ifBlank { null } },
+            rate = bookTtsRate,
+            pitch = bookTtsPitch,
+            gender = bookTtsGender.ifBlank { null },
         )
     }
+
+    // Read aloud is only offered when there is prose to speak: a chapter
+    // holding nothing but a drawing has nothing to read.
+    val hasSpeakable = chunks.any { !SpeechChunker.isDrawBlock(it.text) }
 
     ReaderSurface(theme = theme, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -194,6 +224,7 @@ fun ReaderScreen(
                 } else {
                     null
                 },
+                onEditDetails = { editingDetails = true },
                 marked = bookmark != null,
                 onToggleMark = {
                     chapter?.let { current ->
@@ -285,6 +316,19 @@ fun ReaderScreen(
                                 )
                             }
                             pageChunkStarts.forEach { (chunk, start) ->
+                                if (SpeechChunker.isDrawBlock(chunk.text)) {
+                                    // A draw block is a picture, not prose:
+                                    // it is drawn, never highlighted or
+                                    // tapped to read from.
+                                    DrawBlockBox(
+                                        block = chunk.text,
+                                        foreground = theme.foreground,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 6.dp),
+                                    )
+                                    return@forEach
+                                }
                                 val isActive = chunk.index == activeChunk
                                 val styled: AnnotatedString = if (start >= 0) {
                                     RichText.annotatedRange(parsed, start, start + chunk.text.length)
@@ -349,7 +393,7 @@ fun ReaderScreen(
                             startReading(resume ?: pageChunks.firstOrNull()?.index ?: 0)
                         }
                     },
-                    enabled = chunks.isNotEmpty(),
+                    enabled = hasSpeakable,
                     label = {
                         Text(
                             stringResource(
@@ -435,12 +479,30 @@ fun ReaderScreen(
         )
     }
 
+    if (editingDetails) {
+        CoverEditorDialog(
+            bookTitle = book?.title.orEmpty(),
+            initialStyle = book?.coverStyle ?: 0,
+            initialDetails = coverDetails,
+            onDismiss = { editingDetails = false },
+            onSave = { style, edited ->
+                vm.saveCoverDetails(style, edited)
+                editingDetails = false
+            },
+        )
+    }
+
     if (showDisplay) {
         DisplaySheet(
             fontSize = settings.fontSize,
             backgroundId = background,
             onFontSize = { vm.setFontSize(it) },
             onBackground = { vm.setBackground(it) },
+            ttsRate = bookTtsRate,
+            ttsPitch = bookTtsPitch,
+            onTtsRate = { vm.setTtsRateFor(it) },
+            onTtsPitch = { vm.setTtsPitchFor(it) },
+            onUseGlobalTts = { vm.useGlobalTts() },
             onDismiss = { showDisplay = false },
         )
     }
@@ -456,6 +518,7 @@ private fun ReaderHeader(
     marked: Boolean = false,
     onToggleMark: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
+    onEditDetails: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -479,6 +542,15 @@ private fun ReaderHeader(
                 Icon(
                     Icons.Filled.Edit,
                     contentDescription = stringResource(R.string.action_edit),
+                    tint = foreground,
+                )
+            }
+        }
+        if (onEditDetails != null) {
+            IconButton(onClick = onEditDetails) {
+                Icon(
+                    Icons.Filled.EditNote,
+                    contentDescription = stringResource(R.string.book_actions_edit_details),
                     tint = foreground,
                 )
             }
@@ -522,6 +594,11 @@ private fun DisplaySheet(
     backgroundId: Int,
     onFontSize: (Float) -> Unit,
     onBackground: (Int) -> Unit,
+    ttsRate: Float,
+    ttsPitch: Float,
+    onTtsRate: (Float) -> Unit,
+    onTtsPitch: (Float) -> Unit,
+    onUseGlobalTts: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -533,6 +610,36 @@ private fun DisplaySheet(
                 valueRange = 12f..34f,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            Text(
+                stringResource(R.string.reader_tts_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            Text(
+                "${stringResource(R.string.reader_speed)}: ${"%.2f".format(ttsRate)}×",
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            Slider(
+                value = ttsRate,
+                onValueChange = onTtsRate,
+                valueRange = TtsEngine.MIN_RATE..TtsEngine.MAX_RATE,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                "${stringResource(R.string.reader_pitch)}: ${"%.2f".format(ttsPitch)}×",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Slider(
+                value = ttsPitch,
+                onValueChange = onTtsPitch,
+                valueRange = TtsEngine.MIN_PITCH..TtsEngine.MAX_PITCH,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            TextButton(onClick = onUseGlobalTts) {
+                Text(stringResource(R.string.tts_use_global))
+            }
 
             Text(
                 stringResource(R.string.reader_background),
@@ -591,5 +698,37 @@ private fun ThemeSwatch(
         ReaderSurface(theme = theme, modifier = Modifier.fillMaxSize()) {
             if (selected) Text("✓", color = theme.foreground)
         }
+    }
+}
+
+// Draw blocks (v1.8.1.0, feature 20) are rendered with the shared
+// util/DrawBlock.kt parser/renderer, so the reader and the PDF
+// exporter draw exactly the same picture.
+
+/** A fenced draw block, drawn as a bordered picture inside the chapter. */
+@Composable
+private fun DrawBlockBox(
+    block: String,
+    foreground: Color,
+    modifier: Modifier = Modifier,
+) {
+    val shapes = remember(block) {
+        DrawBlock.parseDrawBlocks(block).firstOrNull()?.shapes.orEmpty()
+    }
+    Column(modifier) {
+        Text(
+            text = stringResource(R.string.reader_draw_label),
+            color = foreground,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        DrawBlockCanvas(
+            shapes = shapes,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(260.dp)
+                .border(1.dp, foreground.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(12.dp)),
+        )
     }
 }

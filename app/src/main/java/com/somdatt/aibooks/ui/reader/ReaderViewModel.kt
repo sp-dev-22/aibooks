@@ -6,6 +6,7 @@ import com.somdatt.aibooks.data.model.AppSettings
 import com.somdatt.aibooks.data.model.Book
 import com.somdatt.aibooks.data.model.Bookmark
 import com.somdatt.aibooks.data.model.Chapter
+import com.somdatt.aibooks.data.model.CoverDetails
 import com.somdatt.aibooks.data.repo.BookRepository
 import com.somdatt.aibooks.data.repo.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +34,53 @@ class ReaderViewModel(
     /** The page colour of this book alone, remembered across visits. */
     val background: StateFlow<Int> = settingsRepo.readerThemeFor(bookId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings().readerTheme)
+
+    /**
+     * Per-book read-aloud settings. Each falls back to the matching global
+     * value when the book has no override of its own; the reader shows the
+     * effective value either way. These flows are part of the v1.8.1.0
+     * shared contract (SettingsRepository.ttsRateFor / ttsPitchFor /
+     * ttsVoiceGenderFor / ttsVoiceNameFor).
+     */
+    val ttsRate: StateFlow<Float> = settingsRepo.ttsRateFor(bookId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 1.0f)
+    val ttsPitch: StateFlow<Float> = settingsRepo.ttsPitchFor(bookId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 1.0f)
+    val ttsGender: StateFlow<String> = settingsRepo.ttsVoiceGenderFor(bookId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+    val ttsVoiceName: StateFlow<String> = settingsRepo.ttsVoiceNameFor(bookId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    /** The cover lines for this book, so the reader can edit them in place. */
+    private val _coverDetails = MutableStateFlow(CoverDetails())
+    val coverDetails: StateFlow<CoverDetails> = _coverDetails.asStateFlow()
+
+    init {
+        viewModelScope.launch { _coverDetails.value = settingsRepo.coverDetails(bookId) }
+    }
+
+    fun setTtsRateFor(value: Float) = viewModelScope.launch {
+        settingsRepo.setTtsRateFor(bookId, value)
+    }
+
+    fun setTtsPitchFor(value: Float) = viewModelScope.launch {
+        settingsRepo.setTtsPitchFor(bookId, value)
+    }
+
+    /**
+     * "Use global": remove the per-book overrides, so this book follows
+     * the global speed and pitch (including future changes to them).
+     */
+    fun useGlobalTts() = viewModelScope.launch {
+        settingsRepo.clearTtsRateFor(bookId)
+        settingsRepo.clearTtsPitchFor(bookId)
+    }
+
+    fun saveCoverDetails(style: Int, details: CoverDetails) = viewModelScope.launch {
+        repo.setCoverStyle(bookId, style)
+        settingsRepo.setCoverDetails(bookId, details)
+        _coverDetails.value = details
+    }
 
     private val _bookmark = MutableStateFlow<Bookmark?>(null)
     val bookmark: StateFlow<Bookmark?> = _bookmark.asStateFlow()
