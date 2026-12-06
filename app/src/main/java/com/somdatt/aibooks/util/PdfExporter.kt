@@ -2,6 +2,7 @@ package com.somdatt.aibooks.util
 
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.text.Layout
@@ -69,28 +70,57 @@ object PdfExporter {
             page.canvas.drawText(heading, MARGIN, y, headingPaint)
             y += 26f
 
-            val parsed = RichText.parse(chapter.content)
-            val styled = RichText.spannable(parsed)
+            // Text and ```draw blocks are laid out in order, so a picture
+            // sits where the author put it in the chapter.
+            for (part in DrawBlock.splitContent(chapter.content)) {
+                when (part) {
+                    is DrawBlock.ContentPart.Drawing -> {
+                        val boxHeight = contentWidth * 0.6f
+                        if (y + boxHeight > PAGE_HEIGHT - MARGIN) {
+                            document.finishPage(page)
+                            page = newPage(document, pageNumber++, pageTheme)
+                            y = MARGIN
+                        }
+                        val box = RectF(MARGIN, y, MARGIN + contentWidth, y + boxHeight)
+                        page.canvas.drawRect(
+                            box,
+                            Paint().apply {
+                                color = pageTheme.foreground.toArgb()
+                                style = Paint.Style.STROKE
+                                strokeWidth = 1f
+                                alpha = 90
+                            },
+                        )
+                        val inner = RectF(box).apply { inset(10f, 10f) }
+                        drawShapesOnPdf(page.canvas, part.block.shapes, inner)
+                        y += boxHeight + 10f
+                    }
+                    is DrawBlock.ContentPart.Text -> {
+                        val parsed = RichText.parse(part.text)
+                        val styled = RichText.spannable(parsed)
 
-            for (range in paragraphRanges(parsed.plain)) {
-                val layout = StaticLayout.Builder
-                    .obtain(styled, range.first, range.last + 1, bodyPaint, contentWidth)
-                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                    .setLineSpacing(0f, 1.25f)
-                    .setIncludePad(false)
-                    .build()
+                        for (range in paragraphRanges(parsed.plain)) {
+                            val layout = StaticLayout.Builder
+                                .obtain(styled, range.first, range.last + 1, bodyPaint, contentWidth)
+                                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                                .setLineSpacing(0f, 1.25f)
+                                .setIncludePad(false)
+                                .build()
 
-                if (y + layout.height > PAGE_HEIGHT - MARGIN) {
-                    document.finishPage(page)
-                    page = newPage(document, pageNumber++, pageTheme)
-                    y = MARGIN
+                            if (y + layout.height > PAGE_HEIGHT - MARGIN) {
+                                document.finishPage(page)
+                                page = newPage(document, pageNumber++, pageTheme)
+                                y = MARGIN
+                            }
+
+                            page.canvas.save()
+                            page.canvas.translate(MARGIN, y)
+                            layout.draw(page.canvas)
+                            page.canvas.restore()
+                            y += layout.height + 10f
+                        }
+                    }
                 }
-
-                page.canvas.save()
-                page.canvas.translate(MARGIN, y)
-                layout.draw(page.canvas)
-                page.canvas.restore()
-                y += layout.height + 10f
             }
 
             y += 18f
@@ -149,6 +179,29 @@ object PdfExporter {
             PAGE_WIDTH.toFloat(),
             PAGE_HEIGHT.toFloat(),
             Paint().apply { color = design.background.toArgb() },
+        )
+
+        // The cover design, not just its text: a frame in the cover's text
+        // colour and an accent bar under the publisher line, using the same
+        // flat colours the app cover is built from.
+        canvas.drawRect(
+            28f,
+            28f,
+            PAGE_WIDTH - 28f,
+            PAGE_HEIGHT - 28f,
+            Paint().apply {
+                color = textColor
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+                alpha = 110
+            },
+        )
+        canvas.drawRect(
+            MARGIN,
+            MARGIN + 22f,
+            MARGIN + 72f,
+            MARGIN + 26f,
+            Paint().apply { color = textColor },
         )
 
         canvas.drawText(
