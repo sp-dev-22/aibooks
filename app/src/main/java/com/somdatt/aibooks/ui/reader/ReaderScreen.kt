@@ -91,6 +91,7 @@ import com.somdatt.aibooks.ui.common.ReaderSurface
 import com.somdatt.aibooks.ui.common.ReaderTheme
 import com.somdatt.aibooks.ui.common.ReaderThemes
 import com.somdatt.aibooks.util.DrawBlock
+import com.somdatt.aibooks.util.DrawBlockCanvas
 import com.somdatt.aibooks.util.RichText
 import android.graphics.Paint
 
