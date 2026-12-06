@@ -62,6 +62,7 @@ import com.somdatt.aibooks.data.model.AppSettings
 import com.somdatt.aibooks.di.AppContainer
 import com.somdatt.aibooks.ui.common.CoverStyles
 import com.somdatt.aibooks.ui.common.ReaderThemes
+import com.somdatt.aibooks.util.DrawBlock
 import com.somdatt.aibooks.util.RichText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -176,6 +177,14 @@ fun ChapterEditorScreen(
         }
     }
 
+    /** Inserts a sample ```draw block at the cursor (or the end). */
+    fun insertDrawBlock() {
+        val pos = value.selection.min.coerceIn(0, value.text.length)
+        val sample = DrawBlock.SAMPLE
+        val newText = value.text.substring(0, pos) + sample + value.text.substring(pos)
+        value = TextFieldValue(newText, TextRange(pos + sample.length))
+    }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -258,6 +267,23 @@ fun ChapterEditorScreen(
         }
 
         HorizontalDivider()
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = { insertDrawBlock() }) {
+                Text(stringResource(R.string.insert_draw_block))
+            }
+            Text(
+                stringResource(R.string.draw_block_help),
+                color = pageTheme.foreground.copy(alpha = 0.75f),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
 
         FormatToolbar(
             foreground = pageTheme.foreground,
