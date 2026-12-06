@@ -35,6 +35,15 @@ object TtsEngine {
     private var voices: Set<Voice>? = null
     private var configuredLanguage: String? = null
     private var configuredVoice: String? = null
+    private var configuredGender: String? = null
+    private var configuredRate: Float = 1.0f
+    private var configuredPitch: Float = 1.0f
+
+    /** Speech rate and pitch, clamped to the range the sliders offer. */
+    const val MIN_RATE: Float = 0.5f
+    const val MAX_RATE: Float = 2.0f
+    const val MIN_PITCH: Float = 0.5f
+    const val MAX_PITCH: Float = 2.0f
 
     val isReady: Boolean get() = state == State.READY
 
@@ -77,20 +86,31 @@ object TtsEngine {
     fun current(): TextToSpeech? = engine?.takeIf { state == State.READY }
 
     /**
-     * Applies the language and voice only when they actually change. An
-     * on-device voice is preferred, because a network voice adds a round trip
-     * before the first sound comes out.
+     * Applies the language, voice and voice gender only when they actually
+     * change. An on-device voice is preferred, because a network voice adds
+     * a round trip before the first sound comes out.
+     *
+     * Voice choice, in order: an explicit voice name, then a voice matching
+     * [gender] ("male"/"female", anything else means no preference), then
+     * the best on-device voice for the language. When nothing matches, the
+     * engine keeps its default voice — never a crash.
      */
-    fun configure(language: String, voiceName: String?) {
+    fun configure(language: String, voiceName: String?, gender: String? = null) {
         val engine = current() ?: return
         val wanted = voiceName?.takeIf { it.isNotBlank() }
-        if (configuredLanguage == language && configuredVoice == wanted) return
+        val wantedGender = gender?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+        if (configuredLanguage == language && configuredVoice == wanted &&
+            configuredGender == wantedGender
+        ) return
 
         val locale = localeFor(language)
         val chosen = if (wanted != null) {
             findVoiceByName(engine, wanted)
         } else {
-            bestOnDeviceVoice(engine, locale)
+            pickVoiceForGender(wantedGender.orEmpty(), voiceList(engine).orEmpty())
+                ?.takeIf { it.locale.language.equals(locale.language, ignoreCase = true) }
+                ?: pickVoiceForGender(wantedGender.orEmpty(), voiceList(engine).orEmpty())
+                ?: bestOnDeviceVoice(engine, locale)
         }
 
         runCatching {
@@ -99,6 +119,49 @@ object TtsEngine {
 
         configuredLanguage = language
         configuredVoice = wanted
+        configuredGender = wantedGender
+    }
+
+    /**
+     * Picks a voice whose name hints at the requested gender. Voice names
+     * are the only gender signal the engine offers, and most on-device
+     * voices carry none at all — "female" contains "male", so the male
+     * search explicitly excludes female-named voices. Returns null when no
+     * voice matches; callers must fall back to the default voice.
+     */
+    fun pickVoiceForGender(gender: String, voices: Set<Voice>): Voice? {
+        val want = gender.trim().lowercase(Locale.ROOT)
+        if (want != "male" && want != "female") return null
+        val femaleHints = listOf("female", "woman", "girl", "femme", "lady")
+        val maleHints = listOf("male", "man", "boy", "masculin")
+        val hints = if (want == "female") femaleHints else maleHints
+        return voices.firstOrNull { voice ->
+            val name = voice.name.lowercase(Locale.ROOT)
+            if (want == "male" && femaleHints.any { name.contains(it) }) {
+                false
+            } else {
+                hints.any { name.contains(it) }
+            }
+        }
+    }
+
+    /**
+     * Applies the effective speech rate and pitch — the per-book override
+     * when one is set, otherwise the global values. Called every time
+     * speech starts; repeat calls with the same values are skipped because
+     * both setters are cross-process calls into the engine.
+     */
+    fun applyRatePitch(rate: Float, pitch: Float) {
+        val engine = current() ?: return
+        val wantedRate = rate.coerceIn(MIN_RATE, MAX_RATE)
+        val wantedPitch = pitch.coerceIn(MIN_PITCH, MAX_PITCH)
+        if (wantedRate == configuredRate && wantedPitch == configuredPitch) return
+        runCatching {
+            engine.setSpeechRate(wantedRate)
+            engine.setPitch(wantedPitch)
+        }
+        configuredRate = wantedRate
+        configuredPitch = wantedPitch
     }
 
     private fun voiceList(engine: TextToSpeech): Set<Voice>? {
@@ -155,6 +218,9 @@ object TtsEngine {
         voices = null
         configuredLanguage = null
         configuredVoice = null
+        configuredGender = null
+        configuredRate = 1.0f
+        configuredPitch = 1.0f
         pending.clear()
     }
 }

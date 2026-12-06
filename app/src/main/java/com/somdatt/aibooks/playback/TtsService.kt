@@ -42,6 +42,9 @@ class TtsService : Service() {
     private var title = ""
     private var language = "en"
     private var voiceName: String? = null
+    private var voiceGender: String? = null
+    private var speechRate: Float = 1.0f
+    private var speechPitch: Float = 1.0f
     private var lastPage = -1
     private var stopping = false
     private var listenerAttached = false
@@ -71,6 +74,9 @@ class TtsService : Service() {
                 title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "AiBooks" }
                 language = intent.getStringExtra(EXTRA_LANG) ?: "en"
                 voiceName = intent.getStringExtra(EXTRA_VOICE)
+                voiceGender = intent.getStringExtra(EXTRA_GENDER)?.takeIf { it.isNotBlank() }
+                speechRate = intent.getFloatExtra(EXTRA_RATE, 1.0f)
+                speechPitch = intent.getFloatExtra(EXTRA_PITCH, 1.0f)
                 bookId = intent.getLongExtra(EXTRA_BOOK_ID, 0L)
                 chapterId = intent.getLongExtra(EXTRA_CHAPTER_ID, 0L)
                 val startAt = intent.getIntExtra(EXTRA_START_INDEX, 0)
@@ -117,9 +123,12 @@ class TtsService : Service() {
             engine.setOnUtteranceProgressListener(progressListener)
             listenerAttached = true
         }
-        // Language and voice are applied once per run, not once per paragraph:
-        // both are cross-process calls into the engine.
-        TtsEngine.configure(language, voiceName)
+        // Language, voice, rate and pitch are applied once per run, not
+        // once per paragraph: all of them are cross-process calls into the
+        // engine. Rate/pitch come from the per-book override when one is
+        // set, otherwise the global values.
+        TtsEngine.configure(language, voiceName, voiceGender)
+        TtsEngine.applyRatePitch(speechRate, speechPitch)
         speakCurrent()
     }
 
@@ -127,6 +136,11 @@ class TtsService : Service() {
         val engine = TtsEngine.current() ?: return
         if (stopping) return
 
+        // Draw blocks are pictures, not prose: skip them silently instead
+        // of reading the ```draw code aloud.
+        while (index < chunks.size && SpeechChunker.isDrawBlock(chunks[index].text)) {
+            index++
+        }
         if (index >= chunks.size) {
             finish()
             return
@@ -276,6 +290,9 @@ class TtsService : Service() {
         private const val EXTRA_TITLE = "extra_title"
         private const val EXTRA_LANG = "extra_lang"
         private const val EXTRA_VOICE = "extra_voice"
+        private const val EXTRA_GENDER = "extra_gender"
+        private const val EXTRA_RATE = "extra_rate"
+        private const val EXTRA_PITCH = "extra_pitch"
         private const val EXTRA_BOOK_ID = "extra_book_id"
         private const val EXTRA_CHAPTER_ID = "extra_chapter_id"
         private const val EXTRA_START_INDEX = "extra_start_index"
@@ -293,6 +310,9 @@ class TtsService : Service() {
             startChunkIndex: Int,
             language: String,
             voice: String?,
+            rate: Float = 1.0f,
+            pitch: Float = 1.0f,
+            gender: String? = null,
         ) {
             // Start the engine binding now, so it overlaps with the service
             // starting rather than happening after it.
@@ -304,6 +324,9 @@ class TtsService : Service() {
                 .putExtra(EXTRA_TEXT, text)
                 .putExtra(EXTRA_LANG, language)
                 .putExtra(EXTRA_VOICE, voice)
+                .putExtra(EXTRA_GENDER, gender)
+                .putExtra(EXTRA_RATE, rate)
+                .putExtra(EXTRA_PITCH, pitch)
                 .putExtra(EXTRA_BOOK_ID, bookId)
                 .putExtra(EXTRA_CHAPTER_ID, chapterId)
                 .putExtra(EXTRA_START_INDEX, startChunkIndex)
