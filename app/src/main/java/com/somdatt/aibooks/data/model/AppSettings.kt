@@ -10,6 +10,8 @@ data class AppSettings(
     val fontSize: Float = 18f,
     val readerTheme: Int = 0,
     val ttsVoice: String = "",
+    val ttsRate: Float = 1.0f,
+    val ttsPitch: Float = 1.0f,
     val appLock: Boolean = false,
 ) {
     companion object {
