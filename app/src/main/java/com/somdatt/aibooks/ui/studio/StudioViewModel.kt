@@ -175,6 +175,54 @@ class StudioViewModel(
     fun deleteMessage(messageId: Long) =
         viewModelScope.launch { repo.deleteMessage(messageId) }
 
+    /** Edits one of the user's own messages in place (inline Edit button). */
+    fun editMessage(messageId: Long, text: String) =
+        viewModelScope.launch { repo.editMessage(messageId, text) }
+
+    /**
+     * Regenerates a reply to one specific user message (its inline
+     * Regenerate button): the history before that message plus its text
+     * go to Gemini, and the fresh reply is appended as a new bubble, so
+     * later messages are never overwritten.
+     */
+    fun regenerateFrom(turn: ChatTurn) {
+        if (_busy.value || !turn.isUser) return
+        val preset = activePreset.value
+        if (preset == null) {
+            _showApiKeyDialog.value = true
+            viewModelScope.launch {
+                repo.appendMessage(bookId, ChatTurn.ROLE_AI, NO_PRESET, failed = true)
+            }
+            return
+        }
+        if (preset.apiKey.isBlank()) {
+            _showApiKeyDialog.value = true
+            viewModelScope.launch {
+                repo.appendMessage(bookId, ChatTurn.ROLE_AI, "MISSING_API_KEY", failed = true)
+            }
+            return
+        }
+        viewModelScope.launch {
+            _busy.value = true
+            try {
+                val history = repo.historyBeforeMessage(bookId, turn.id)
+                val context = _attachedBookId.value?.let { repo.bookContext(it) }
+                repo.generateText(preset, history, turn.text, context)
+                    .onSuccess { repo.appendMessage(bookId, ChatTurn.ROLE_AI, it) }
+                    .onFailure {
+                        repo.appendMessage(
+                            bookId = bookId,
+                            role = ChatTurn.ROLE_AI,
+                            text = it.message ?: it.toString(),
+                            failed = true,
+                        )
+                    }
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
     /** Clears every message and the unsent draft for this book. */
     fun clearChat() = viewModelScope.launch {
         repo.clearChat(bookId)

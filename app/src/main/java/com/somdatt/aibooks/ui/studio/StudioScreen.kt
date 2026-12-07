@@ -2,16 +2,16 @@ package com.somdatt.aibooks.ui.studio
 
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -40,7 +41,6 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -68,8 +68,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,8 +85,7 @@ import com.somdatt.aibooks.di.AppContainer
 import com.somdatt.aibooks.ui.common.CoverStyles
 import com.somdatt.aibooks.ui.common.CoverEditorDialog
 import com.somdatt.aibooks.ui.common.CoverSwatch
-import com.somdatt.aibooks.util.DrawBlock
-import com.somdatt.aibooks.util.DrawBlockCanvas
+import com.somdatt.aibooks.util.ChapterText
 import com.somdatt.aibooks.util.RichText
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -119,7 +120,7 @@ fun StudioScreen(
     var showRename by remember { mutableStateOf(false) }
     var showCover by remember { mutableStateOf(false) }
     var showVoice by remember { mutableStateOf(false) }
-    var showDrawHelp by remember { mutableStateOf(false) }
+    var editingMessage by remember { mutableStateOf<ChatTurn?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
@@ -182,11 +183,17 @@ fun StudioScreen(
                     ChatBubble(
                         turn = turn,
                         onEdit = {
-                            EditorHandoff.put(book?.title ?: "", turn.text)
-                            onEditChapter()
+                            if (turn.isUser) {
+                                editingMessage = turn
+                            } else {
+                                EditorHandoff.put(book?.title ?: "", turn.text)
+                                onEditChapter()
+                            }
                         },
                         onSave = { vm.openPreview(turn.id, turn.text) },
-                        onRegenerate = { vm.regenerate() },
+                        onRegenerate = {
+                            if (turn.isUser) vm.regenerateFrom(turn) else vm.regenerate()
+                        },
                         onDelete = { vm.deleteMessage(turn.id) },
                     )
                 }
@@ -242,29 +249,6 @@ fun StudioScreen(
                     trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) },
                 )
             }
-        }
-
-        TextButton(
-            onClick = { showDrawHelp = !showDrawHelp },
-            modifier = Modifier.padding(start = 4.dp),
-        ) {
-            Text(if (showDrawHelp) stringResource(R.string.draw_help_hide) else stringResource(R.string.draw_help_title))
-        }
-        if (showDrawHelp) {
-            Text(
-                "Add a picture with a ```draw block in the chapter text. One shape per line, " +
-                    "coordinates 0-100. Example:\n" +
-                    "```draw\n" +
-                    "circle cx=50 cy=40 r=25 fill=#FF5722\n" +
-                    "rect x=15 y=65 w=70 h=20 fill=#2196F3\n" +
-                    "text x=50 y=80 \"Hello\" size=14 fill=#FFFFFF\n" +
-                    "```\n" +
-                    "Shapes: circle, rect, ellipse, line, text, poly. " +
-                    "Ask Gemini for a picture and it will draw one the same way.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-            )
         }
 
         HorizontalDivider()
@@ -392,6 +376,36 @@ fun StudioScreen(
         )
     }
 
+    editingMessage?.let { turn ->
+        var text by remember(turn.id) { mutableStateOf(turn.text) }
+        AlertDialog(
+            onDismissRequest = { editingMessage = null },
+            title = { Text(stringResource(R.string.edit_message_title)) },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 8,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val clean = text.trim()
+                    editingMessage = null
+                    if (clean.isNotBlank() && clean != turn.text) {
+                        vm.editMessage(turn.id, clean)
+                    }
+                }) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingMessage = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
@@ -417,7 +431,8 @@ fun StudioScreen(
             initialStyle = book?.coverStyle ?: 0,
             initialDetails = coverDetails,
             onDismiss = { showCover = false },
-            onSave = { style, edited ->
+            onSave = { title, style, edited ->
+                if (title.isNotBlank()) vm.rename(title)
                 vm.setCover(style)
                 vm.setCoverDetails(edited)
                 showCover = false
@@ -587,7 +602,7 @@ private fun AttachRow(book: Book, onClick: () -> Unit) {
                 .clip(RoundedCornerShape(8.dp)),
         ) {
             CoverSwatch(
-                design = CoverStyles.all.first { it.id == book.coverStyle % CoverStyles.all.size },
+                design = CoverStyles.byId(book.coverStyle),
                 selected = false,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -603,6 +618,7 @@ private fun AttachRow(book: Book, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChatBubble(
     turn: ChatTurn,
@@ -613,6 +629,9 @@ private fun ChatBubble(
 ) {
     val isUser = turn.isUser
     val isFailed = turn.failed
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val copiedToast = stringResource(R.string.copied_toast)
 
     val container = when {
         isUser -> MaterialTheme.colorScheme.primaryContainer
@@ -670,16 +689,14 @@ private fun ChatBubble(
                 color = onContainer,
             )
         }
-        Row(modifier = Modifier.padding(top = 4.dp)) {
-            if (isFailed) {
-                TextButton(onClick = onRegenerate) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text(
-                        stringResource(R.string.action_regenerate),
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
-                }
-            } else if (!isUser) {
+        // Inline actions under every message. FlowRow wraps onto a second
+        // line on narrow screens instead of pushing buttons off the edge.
+        FlowRow(
+            modifier = Modifier.padding(top = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            if (!isFailed) {
                 TextButton(onClick = onEdit) {
                     Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text(
@@ -687,19 +704,31 @@ private fun ChatBubble(
                         modifier = Modifier.padding(start = 4.dp),
                     )
                 }
+            }
+            TextButton(onClick = onRegenerate) {
+                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Text(
+                    stringResource(R.string.action_regenerate),
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+            }
+            TextButton(onClick = {
+                clipboard.setText(AnnotatedString(turn.text))
+                Toast.makeText(context, copiedToast, Toast.LENGTH_SHORT).show()
+            }) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                Text(
+                    stringResource(R.string.action_copy),
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+            }
+            if (!isUser && !isFailed) {
                 TextButton(onClick = onSave, enabled = !turn.saved) {
                     Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text(
                         stringResource(
                             if (turn.saved) R.string.reader_saved_toast else R.string.action_save_chapter,
                         ),
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
-                }
-                TextButton(onClick = onRegenerate) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text(
-                        stringResource(R.string.action_regenerate),
                         modifier = Modifier.padding(start = 4.dp),
                     )
                 }
@@ -777,18 +806,12 @@ private fun VoiceOption(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** One block of the preview: a paragraph of text, or one drawing. */
-private sealed interface PreviewBlock {
-    data class Paragraph(val text: String) : PreviewBlock
-    data class Drawing(val block: DrawBlock.Block) : PreviewBlock
-}
-
 private const val PREVIEW_BLOCKS_PER_PAGE = 4
 
 /**
  * The read-only preview shown before a generated reply is saved as a
- * chapter. Text is paged like the reader, draw blocks are drawn, and
- * nothing is saved until Confirm Save is tapped.
+ * chapter. Text is paged like the reader, and nothing is saved until
+ * Confirm Save is tapped.
  */
 @Composable
 private fun ChapterPreviewDialog(
@@ -799,19 +822,10 @@ private fun ChapterPreviewDialog(
     onCancel: () -> Unit,
 ) {
     val blocks = remember(title, body) {
-        val list = mutableListOf<PreviewBlock>()
-        for (part in DrawBlock.splitContent(body)) {
-            when (part) {
-                is DrawBlock.ContentPart.Text -> {
-                    part.text.split("\n\n")
-                        .map { it.trim() }
-                        .filter { it.isNotBlank() }
-                        .forEach { list += PreviewBlock.Paragraph(it) }
-                }
-                is DrawBlock.ContentPart.Drawing -> list += PreviewBlock.Drawing(part.block)
-            }
-        }
-        list
+        ChapterText.stripDrawBlocks(body)
+            .split("\n\n")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
     }
     val pages = remember(blocks) { blocks.chunked(PREVIEW_BLOCKS_PER_PAGE) }
     var pageIndex by remember(title, body) { mutableIntStateOf(0) }
@@ -851,29 +865,10 @@ private fun ChapterPreviewDialog(
                         )
                     }
                     for (block in page) {
-                        when (block) {
-                            is PreviewBlock.Paragraph -> Text(
-                                RichText.annotated(RichText.parse(block.text)),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            is PreviewBlock.Drawing -> Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(
-                                        1.dp,
-                                        MaterialTheme.colorScheme.outlineVariant,
-                                        RoundedCornerShape(8.dp),
-                                    )
-                                    .padding(8.dp),
-                            ) {
-                                DrawBlockCanvas(
-                                    shapes = block.block.shapes,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(200.dp),
-                                )
-                            }
-                        }
+                        Text(
+                            RichText.annotated(RichText.parse(block)),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                 }
                 if (pages.size > 1) {
