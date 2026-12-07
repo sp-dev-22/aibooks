@@ -136,11 +136,6 @@ class TtsService : Service() {
         val engine = TtsEngine.current() ?: return
         if (stopping) return
 
-        // Draw blocks are pictures, not prose: skip them silently instead
-        // of reading the ```draw code aloud.
-        while (index < chunks.size && SpeechChunker.isDrawBlock(chunks[index].text)) {
-            index++
-        }
         if (index >= chunks.size) {
             finish()
             return

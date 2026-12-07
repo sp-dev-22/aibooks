@@ -52,7 +52,10 @@ object TtsEngine {
     fun warmUp(context: Context) {
         if (engine != null) return
         // The application context, so a destroyed service can never leak here.
-        engine = TextToSpeech(context.applicationContext) { status ->
+        // Guarded: on devices with no TTS engine installed the constructor
+        // can throw, and warming up must never crash the reader.
+        engine = runCatching {
+            TextToSpeech(context.applicationContext) { status ->
             state = if (status == TextToSpeech.SUCCESS) State.READY else State.FAILED
             if (state == State.READY) {
                 runCatching {
@@ -64,9 +67,16 @@ object TtsEngine {
                     )
                 }
             }
+                val work = pending.toList()
+                pending.clear()
+                work.forEach { it(state == State.READY) }
+            }
+        }.getOrElse {
+            state = State.FAILED
             val work = pending.toList()
             pending.clear()
-            work.forEach { it(state == State.READY) }
+            work.forEach { it(false) }
+            null
         }
     }
 
