@@ -32,8 +32,9 @@ import com.somdatt.aibooks.R
 import com.somdatt.aibooks.data.model.CoverDetails
 
 /**
- * Dresses up a book's cover: the design, plus the lines written on it. The
- * same text is drawn on the exported PDF, so a book keeps one face.
+ * Edits a book's title and dresses up its cover: the design, plus the
+ * lines written on it. The same text is drawn on the exported PDF, so a
+ * book keeps one face.
  */
 @Composable
 fun CoverEditorDialog(
@@ -41,8 +42,9 @@ fun CoverEditorDialog(
     initialStyle: Int,
     initialDetails: CoverDetails,
     onDismiss: () -> Unit,
-    onSave: (style: Int, details: CoverDetails) -> Unit,
+    onSave: (title: String, style: Int, details: CoverDetails) -> Unit,
 ) {
+    var title by remember { mutableStateOf(bookTitle) }
     var style by remember { mutableIntStateOf(initialStyle) }
     var details by remember { mutableStateOf(initialDetails) }
 
@@ -58,12 +60,20 @@ fun CoverEditorDialog(
             ) {
                 BookCover(
                     style = style,
-                    title = bookTitle,
+                    title = title,
                     details = details,
                     titleSize = 17,
                     modifier = Modifier
                         .fillMaxWidth(0.62f)
                         .aspectRatio(0.68f),
+                )
+
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(stringResource(R.string.book_title_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
 
                 Text(
@@ -140,7 +150,7 @@ fun CoverEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(style, details) }) {
+            TextButton(onClick = { onSave(title.trim().ifBlank { bookTitle }, style, details) }) {
                 Text(stringResource(R.string.action_save))
             }
         },

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DesignServices
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.PictureAsPdf
@@ -30,6 +31,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -83,6 +85,7 @@ fun BookActionsSheet(
     var pdfRequested by remember { mutableStateOf(false) }
     var settingPin by remember { mutableStateOf(false) }
     var editingCover by remember { mutableStateOf(false) }
+    var editingTitle by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(CoverDetails()) }
     var openingLocked by remember { mutableStateOf(false) }
     var removingLock by remember { mutableStateOf(false) }
@@ -200,6 +203,11 @@ fun BookActionsSheet(
                 },
             )
             SheetAction(
+                icon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                label = stringResource(R.string.book_actions_edit_title),
+                onClick = { editingTitle = true },
+            )
+            SheetAction(
                 icon = {
                     Icon(
                         if (locked) Icons.Filled.LockOpen else Icons.Filled.Lock,
@@ -297,12 +305,44 @@ fun BookActionsSheet(
             initialStyle = book.coverStyle,
             initialDetails = details,
             onDismiss = { editingCover = false },
-            onSave = { style, edited ->
+            onSave = { title, style, edited ->
                 details = edited
                 editingCover = false
                 scope.launch {
+                    if (title.isNotBlank()) container.books.renameBook(book.id, title)
                     container.books.setCoverStyle(book.id, style)
                     container.settings.setCoverDetails(book.id, edited)
+                }
+            },
+        )
+    }
+
+    if (editingTitle) {
+        var titleText by remember { mutableStateOf(book.title) }
+        AlertDialog(
+            onDismissRequest = { editingTitle = false },
+            title = { Text(stringResource(R.string.book_actions_edit_title)) },
+            text = {
+                OutlinedTextField(
+                    value = titleText,
+                    onValueChange = { titleText = it },
+                    label = { Text(stringResource(R.string.book_title_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val clean = titleText.trim()
+                    editingTitle = false
+                    if (clean.isNotBlank() && clean != book.title) {
+                        scope.launch { container.books.renameBook(book.id, clean) }
+                    }
+                }) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingTitle = false }) {
+                    Text(stringResource(R.string.action_cancel))
                 }
             },
         )
