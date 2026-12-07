@@ -18,7 +18,6 @@ import com.somdatt.aibooks.data.remote.GenerateResponse
 import com.somdatt.aibooks.data.remote.GenerationConfig
 import com.somdatt.aibooks.data.remote.GeminiClient
 import com.somdatt.aibooks.data.remote.GeminiErrors
-import com.somdatt.aibooks.util.DrawBlock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -262,6 +261,18 @@ class BookRepository(private val db: AppDatabase) {
 
     suspend fun deleteMessage(messageId: Long) = chatDao.deleteById(messageId)
 
+    /** Rewrites one message's text in place (the inline Edit button). */
+    suspend fun editMessage(messageId: Long, text: String) =
+        chatDao.updateText(messageId, text)
+
+    /** Everything before one message, for regenerating a reply to it. */
+    suspend fun historyBeforeMessage(bookId: Long, messageId: Long): List<ChatTurn> {
+        val all = chatDao.byBook(bookId)
+        val index = all.indexOfFirst { it.id == messageId }
+        if (index <= 0) return emptyList()
+        return all.subList(0, index).map(ChatMessageEntity::toModel)
+    }
+
     suspend fun clearChat(bookId: Long) = chatDao.deleteForBook(bookId)
 
     /** The most recent user prompt, used when regenerating a reply. */
@@ -319,7 +330,7 @@ class BookRepository(private val db: AppDatabase) {
     /**
      * The request every Gemini call in this repo sends, streaming or not:
      * the last 12 turns, the new prompt, any attached book, and the preset's
-     * system prompt plus the draw-block instructions (see [DrawBlock]).
+     * system prompt.
      */
     private fun buildGenerateRequest(
         preset: Preset,
@@ -349,8 +360,6 @@ class BookRepository(private val db: AppDatabase) {
             append(". The reader is in ")
             append(preset.region)
             append("; use local context, spelling and units where relevant.")
-            append("\n\n")
-            append(DrawBlock.SYSTEM_PROMPT)
         }
 
         return GenerateRequest(
