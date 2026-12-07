@@ -378,7 +378,7 @@ fun SettingsScreen(container: AppContainer) {
                 style = MaterialTheme.typography.labelLarge,
             )
             Slider(
-                value = current.fontSize,
+                value = current.fontSize.coerceIn(12f, 34f),
                 onValueChange = { value -> vm.edit { it.copy(fontSize = value) } },
                 valueRange = 12f..34f,
                 modifier = Modifier.fillMaxWidth(),
@@ -399,7 +399,7 @@ fun SettingsScreen(container: AppContainer) {
                 style = MaterialTheme.typography.labelLarge,
             )
             Slider(
-                value = current.ttsRate,
+                value = current.ttsRate.coerceIn(0.5f, 2.0f),
                 onValueChange = { value -> vm.setTtsRate(value) },
                 valueRange = 0.5f..2.0f,
                 modifier = Modifier.fillMaxWidth(),
@@ -409,7 +409,7 @@ fun SettingsScreen(container: AppContainer) {
                 style = MaterialTheme.typography.labelLarge,
             )
             Slider(
-                value = current.ttsPitch,
+                value = current.ttsPitch.coerceIn(0.5f, 2.0f),
                 onValueChange = { value -> vm.setTtsPitch(value) },
                 valueRange = 0.5f..2.0f,
                 modifier = Modifier.fillMaxWidth(),
