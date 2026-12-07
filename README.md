@@ -6,7 +6,7 @@ alternative that also *writes* the books with you.
 
 Built with Kotlin, Jetpack Compose, Room and the Gemini REST API.
 
-**Version 1.8.1.0** — see [What's New](#whats-new-in-1810) below.
+**Version 1.8.1.1** — see [What's New](#whats-new-in-1811) below.
 
 ## License & distribution
 
@@ -40,8 +40,8 @@ see [LICENSE](LICENSE). Copyright 2026 Somdatt Prajapat.
   read-only **Reader preview** of exactly what will be saved — check it,
   then tap **Confirm Save** to add it to the book, or go back and
   **Regenerate** with a new prompt. Nothing is saved without that confirm.
-- **Draw blocks:** the AI can draw a picture inside a chapter with a code
-  block, and the picture shows in the Reader and in the exported PDF too.
+- Every chat message has inline **Edit**, **Regenerate** and **Copy**
+  buttons under it.
 - Nothing is thrown away on its own. A **failed API call** stays as a bubble
   you can regenerate, and the prompt you typed but never sent is kept as a
   draft. Both remain until you clear them yourself.
@@ -129,7 +129,7 @@ see [LICENSE](LICENSE). Copyright 2026 Somdatt Prajapat.
 **PDF export**
 - Long-press a book and choose **Export as PDF**. The PDF gets a drawn cover
   page in that book's cover colours, then every chapter, paginated, as real
-  selectable text — including any pictures the AI drew inside chapters.
+  selectable text.
 
 **Presets**
 - Save the API key, model name, system prompt, language and region as a named
@@ -146,6 +146,15 @@ see [LICENSE](LICENSE). Copyright 2026 Somdatt Prajapat.
 - The app UI ships in **English and हिंदी** and can be switched in Settings.
 - Book content language and region are separate settings fed to the model.
 
+## What's New in 1.8.1.1
+
+- Fixed a crash when opening a book.
+- **Edit book title** — long-press a book, or use Edit details.
+- Chat messages now have inline **Edit**, **Regenerate** and **Copy**
+  buttons.
+- Draw pictures removed completely (they did not work reliably). Any draw
+  block left in an old chapter is hidden from the Reader and PDF.
+
 ## What's New in 1.8.1.0
 
 - Import EPUB / PDF / TXT books into the Library.
@@ -153,7 +162,6 @@ see [LICENSE](LICENSE). Copyright 2026 Somdatt Prajapat.
 - Reading speed & pitch, globally and per book; per-book Male/Female voice.
 - Studio chat streams replies as they are generated.
 - Studio Save shows a read-only Reader preview — Confirm Save to keep it.
-- AI can draw pictures inside chapters (shown in Reader and PDF).
 - Reading progress & stats.
 - What's New popup on update, and Check for update in Settings.
 - Proper database migration (v2 → v3) — no more destructive fallback, your
