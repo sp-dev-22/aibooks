@@ -9,6 +9,27 @@ package com.somdatt.aibooks.util
  */
 object ChapterText {
 
+    /**
+     * Removes legacy ```draw picture blocks from chapter text. The draw
+     * picture feature was removed in v1.8.1.1 (it did not work reliably),
+     * so any block an older chapter still contains is hidden from the
+     * reader, read-aloud and PDF instead of showing raw shape code.
+     */
+    fun stripDrawBlocks(text: String): String {
+        if (!text.contains("```draw")) return text
+        val out = StringBuilder()
+        var inDraw = false
+        for (line in text.replace("\r\n", "\n").replace('\r', '\n').lines()) {
+            val trimmed = line.trim()
+            when {
+                !inDraw && trimmed.startsWith("```draw") -> inDraw = true
+                inDraw && trimmed == "```" -> inDraw = false
+                !inDraw -> out.append(line).append('\n')
+            }
+        }
+        return out.toString().trim()
+    }
+
     private val HEADING_START = Regex(
         "^(अध्याय|खंड|भाग|chapter|part|section)\\b.*",
         RegexOption.IGNORE_CASE,

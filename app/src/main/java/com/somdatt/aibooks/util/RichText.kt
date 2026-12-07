@@ -74,9 +74,14 @@ object RichText {
 
         while (i < raw.length) {
             val match = TAG.find(raw, i)
-            if (match == null || match.range.first != i) {
-                plain.append(raw[i])
-                i++
+            if (match == null) {
+                plain.append(raw.substring(i))
+                i = raw.length
+                break
+            }
+            if (match.range.first != i) {
+                plain.append(raw.substring(i, match.range.first))
+                i = match.range.first
                 continue
             }
 
@@ -139,9 +144,18 @@ object RichText {
         while (i < raw.length) {
             rawToPlain[i] = plain.length
             val match = TAG.find(raw, i)
-            if (match == null || match.range.first != i) {
-                plain.append(raw[i])
-                i++
+            if (match == null) {
+                for (k in i until raw.length) rawToPlain[k] = plain.length + (k - i)
+                plain.append(raw.substring(i))
+                i = raw.length
+                break
+            }
+            if (match.range.first != i) {
+                for (k in i until match.range.first) {
+                    rawToPlain[k] = plain.length + (k - i)
+                }
+                plain.append(raw.substring(i, match.range.first))
+                i = match.range.first
                 continue
             }
 
