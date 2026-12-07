@@ -281,7 +281,7 @@ private fun StudioBookCard(
         }
         if (progress != null && progress.totalChunks > 0) {
             LinearProgressIndicator(
-                progress = { progress.fraction },
+                progress = { progress.fraction.coerceIn(0f, 1f) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 2.dp, end = 2.dp, top = 8.dp),
