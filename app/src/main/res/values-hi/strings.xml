@@ -171,9 +171,8 @@
     <string name="reader_tts_title">पढ़ने की गति और सुर</string>
     <string name="reader_speed">गति</string>
     <string name="reader_pitch">सुर</string>
-    <string name="reader_draw_label">चित्र</string>
-    <string name="whats_new_title">v1.8.1.0 में नया क्या है</string>
-    <string name="whats_new_body">• किताब इंपोर्ट करें — डिवाइस से EPUB, PDF या TXT फाइल खोलें।\n• स्ट्रीमिंग जवाब — Gemini लिखते ही चैप्टर दिखने लगता है।\n• लाइब्रेरी में खोजें और क्रमबद्ध करें, हर किताब पर पढ़ने की प्रगति देखें।\n• पढ़ने की गति और सुर — सभी किताबों के लिए या किसी एक किताब के लिए।\n• चैप्टर में draw ब्लॉक से चित्र बनाएँ, जो रीडर और PDF में दिखेंगे।\n• किताब में सेव करने से पहले चैप्टर का प्रीव्यू देखें।\n• किताबों को स्टूडियो और लाइब्रेरी के बीच ले जाएँ।\n• रिलीज़ अब अपने आप बनते हैं।</string>
+    <string name="whats_new_title">v1.8.1.1 में नया क्या है</string>
+    <string name="whats_new_body">• किताब खोलने पर क्रैश ठीक किया।\n• किताब का शीर्षक एडिट करें — किताब पर लॉन्ग-प्रेस करें, या जानकारी एडिट में।\n• चैट संदेशों में अब Edit, Regenerate और Copy बटन हैं।\n• Draw चित्र पूरी तरह हटाए गए (वे ठीक से काम नहीं कर रहे थे)।</string>
     <string name="whats_new_close">ठीक है</string>
     <string name="settings_whats_new">नया क्या है</string>
     <string name="settings_check_update">अपडेट जाँचें</string>
@@ -188,11 +187,11 @@
     <string name="open_settings">Settings kholen</string>
     <string name="voice_for_this_book">Is kitab ki awaaz</string>
     <string name="voice_for_this_book_body">Ye kitab kis awaaz me padhi jaye?</string>
-    <string name="draw_help_title">Tasveer kaise joden</string>
-    <string name="draw_help_hide">Chhupayen: Tasveer kaise joden</string>
-    <string name="draw_help_body">Chapter ke text me ```draw block se tasveer joden. Har line me ek shape, coordinates 0-100. Udaharan: ```draw — circle cx=50 cy=40 r=25 fill=#FF5722 — rect x=15 y=65 w=70 h=20 fill=#2196F3 — text x=50 y=80 \u201cHello\u201d size=14 fill=#FFFFFF. Shapes: circle, rect, ellipse, line, text, poly. Gemini se tasveer mangen, wo bhi aise hi banayega.</string>
     <string name="preview_chapter">Chapter ka preview</string>
-    <string name="insert_draw_block">Draw block dalen</string>
-    <string name="draw_block_help">```draw block se banayen: circle, rect, line, text aur aur bhi, coordinates 0-100.</string>
     <string name="no_presets_template">Abhi koi preset nahi hai — neeche ek template diya gaya hai. Use karne ke liye apni Gemini API key Settings → Presets me dalen.</string>
+    <string name="book_actions_edit_title">किताब का शीर्षक एडिट करें</string>
+    <string name="book_title_label">किताब का शीर्षक</string>
+    <string name="action_copy">Copy</string>
+    <string name="copied_toast">Copy हो गया</string>
+    <string name="edit_message_title">संदेश एडिट करें</string>
 </resources>
