@@ -82,6 +82,15 @@ class ReaderViewModel(
         _coverDetails.value = details
     }
 
+    /** Title + cover style + cover lines, from the edit-details dialog. */
+    fun saveBookDetails(title: String, style: Int, details: CoverDetails) =
+        viewModelScope.launch {
+            if (title.isNotBlank()) repo.renameBook(bookId, title.trim())
+            repo.setCoverStyle(bookId, style)
+            settingsRepo.setCoverDetails(bookId, details)
+            _coverDetails.value = details
+        }
+
     private val _bookmark = MutableStateFlow<Bookmark?>(null)
     val bookmark: StateFlow<Bookmark?> = _bookmark.asStateFlow()
 

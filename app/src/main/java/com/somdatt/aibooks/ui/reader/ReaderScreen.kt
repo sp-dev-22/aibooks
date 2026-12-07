@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -62,10 +60,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -90,10 +84,8 @@ import com.somdatt.aibooks.ui.common.CoverEditorDialog
 import com.somdatt.aibooks.ui.common.ReaderSurface
 import com.somdatt.aibooks.ui.common.ReaderTheme
 import com.somdatt.aibooks.ui.common.ReaderThemes
-import com.somdatt.aibooks.util.DrawBlock
-import com.somdatt.aibooks.util.DrawBlockCanvas
+import com.somdatt.aibooks.util.ChapterText
 import com.somdatt.aibooks.util.RichText
-import android.graphics.Paint
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,10 +131,24 @@ fun ReaderScreen(
     // on Read aloud starts speaking straight away.
     LaunchedEffect(Unit) { TtsEngine.warmUp(context) }
 
+    // Keep the position inside the book even if chapters were deleted
+    // or a restored position points past the end (open-book crash guard).
+    LaunchedEffect(chapters.size) {
+        if (chapters.isNotEmpty() && chapterIndex !in chapters.indices) {
+            chapterIndex = 0
+            page = 0
+        }
+    }
+
     val chapter: Chapter? = chapters.getOrNull(chapterIndex)
 
-    val chunks = remember(chapter?.id, chapter?.content) {
-        chapter?.let { SpeechChunker.paragraphs(RichText.plain(it.content)) }.orEmpty()
+    // Legacy draw-picture blocks are stripped (feature removed in
+    // v1.8.1.1), so the reader only ever sees prose.
+    val chapterText = remember(chapter?.id, chapter?.content) {
+        ChapterText.stripDrawBlocks(chapter?.content.orEmpty())
+    }
+    val chunks = remember(chapterText) {
+        SpeechChunker.paragraphs(RichText.plain(chapterText))
     }
     val pageCount = SpeechChunker.pageCount(chunks.size)
     val safePage = page.coerceIn(0, pageCount - 1)
@@ -171,8 +177,8 @@ fun ReaderScreen(
     }
 
     // The chapter text carries its own formatting; this is where it is read.
-    val parsed = remember(chapter?.id, chapter?.content) {
-        RichText.parse(chapter?.content.orEmpty())
+    val parsed = remember(chapterText) {
+        RichText.parse(chapterText)
     }
     val pageChunks = remember(chunks, safePage) { SpeechChunker.onPage(chunks, safePage) }
     // Where each chunk sits in the plain chapter text, so its styling can be
@@ -194,7 +200,7 @@ fun ReaderScreen(
             bookId = bookId,
             chapterId = current.id,
             title = book?.title ?: "AiBooks",
-            text = RichText.plain(current.content),
+            text = RichText.plain(ChapterText.stripDrawBlocks(current.content)),
             startChunkIndex = fromChunk,
             language = settings.contentLanguage,
             // Per-book voice name first, then the global voice, then the
@@ -208,9 +214,10 @@ fun ReaderScreen(
         )
     }
 
-    // Read aloud is only offered when there is prose to speak: a chapter
-    // holding nothing but a drawing has nothing to read.
-    val hasSpeakable = chunks.any { !SpeechChunker.isDrawBlock(it.text) }
+    val hasSpeakable = chunks.isNotEmpty()
+    // A stored font size outside the slider range must never reach Text
+    // or Slider (both can throw on out-of-range values).
+    val fontSize = settings.fontSize.coerceIn(12f, 34f)
 
     ReaderSurface(theme = theme, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -302,7 +309,7 @@ fun ReaderScreen(
                                 .verticalScroll(pageScroll)
                                 .padding(horizontal = 18.dp, vertical = 14.dp),
                         ) {
-                            val body = chapter.content.trimStart()
+                            val body = chapterText.trimStart()
                             val chapterTitle = RichText.plain(chapter.title)
                             if (chapterTitle.isNotBlank() &&
                                 !body.startsWith(RichText.plain(chapter.title).trim())
@@ -312,24 +319,11 @@ fun ReaderScreen(
                                     color = theme.foreground,
                                     fontFamily = FontFamily.Serif,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = (settings.fontSize + 6).sp,
+                                    fontSize = (fontSize + 6).sp,
                                     modifier = Modifier.padding(bottom = 12.dp),
                                 )
                             }
                             pageChunkStarts.forEach { (chunk, start) ->
-                                if (SpeechChunker.isDrawBlock(chunk.text)) {
-                                    // A draw block is a picture, not prose:
-                                    // it is drawn, never highlighted or
-                                    // tapped to read from.
-                                    DrawBlockBox(
-                                        block = chunk.text,
-                                        foreground = theme.foreground,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 6.dp),
-                                    )
-                                    return@forEach
-                                }
                                 val isActive = chunk.index == activeChunk
                                 val styled: AnnotatedString = if (start >= 0) {
                                     RichText.annotatedRange(parsed, start, start + chunk.text.length)
@@ -339,8 +333,8 @@ fun ReaderScreen(
                                 Text(
                                     text = styled,
                                     color = theme.foreground,
-                                    fontSize = settings.fontSize.sp,
-                                    lineHeight = (settings.fontSize * 1.55f).sp,
+                                    fontSize = fontSize.sp,
+                                    lineHeight = (fontSize * 1.55f).sp,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(6.dp))
@@ -486,8 +480,8 @@ fun ReaderScreen(
             initialStyle = book?.coverStyle ?: 0,
             initialDetails = coverDetails,
             onDismiss = { editingDetails = false },
-            onSave = { style, edited ->
-                vm.saveCoverDetails(style, edited)
+            onSave = { title, style, edited ->
+                vm.saveBookDetails(title, style, edited)
                 editingDetails = false
             },
         )
@@ -606,7 +600,7 @@ private fun DisplaySheet(
         Column(Modifier.padding(horizontal = 20.dp)) {
             Text(stringResource(R.string.reader_font_size), style = MaterialTheme.typography.titleMedium)
             Slider(
-                value = fontSize,
+                value = fontSize.coerceIn(12f, 34f),
                 onValueChange = onFontSize,
                 valueRange = 12f..34f,
                 modifier = Modifier.fillMaxWidth(),
@@ -623,7 +617,7 @@ private fun DisplaySheet(
                 modifier = Modifier.padding(top = 6.dp),
             )
             Slider(
-                value = ttsRate,
+                value = ttsRate.coerceIn(TtsEngine.MIN_RATE, TtsEngine.MAX_RATE),
                 onValueChange = onTtsRate,
                 valueRange = TtsEngine.MIN_RATE..TtsEngine.MAX_RATE,
                 modifier = Modifier.fillMaxWidth(),
@@ -633,7 +627,7 @@ private fun DisplaySheet(
                 style = MaterialTheme.typography.labelLarge,
             )
             Slider(
-                value = ttsPitch,
+                value = ttsPitch.coerceIn(TtsEngine.MIN_PITCH, TtsEngine.MAX_PITCH),
                 onValueChange = onTtsPitch,
                 valueRange = TtsEngine.MIN_PITCH..TtsEngine.MAX_PITCH,
                 modifier = Modifier.fillMaxWidth(),
@@ -699,37 +693,5 @@ private fun ThemeSwatch(
         ReaderSurface(theme = theme, modifier = Modifier.fillMaxSize()) {
             if (selected) Text("✓", color = theme.foreground)
         }
-    }
-}
-
-// Draw blocks (v1.8.1.0, feature 20) are rendered with the shared
-// util/DrawBlock.kt parser/renderer, so the reader and the PDF
-// exporter draw exactly the same picture.
-
-/** A fenced draw block, drawn as a bordered picture inside the chapter. */
-@Composable
-private fun DrawBlockBox(
-    block: String,
-    foreground: Color,
-    modifier: Modifier = Modifier,
-) {
-    val shapes = remember(block) {
-        DrawBlock.parseDrawBlocks(block).firstOrNull()?.shapes.orEmpty()
-    }
-    Column(modifier) {
-        Text(
-            text = stringResource(R.string.reader_draw_label),
-            color = foreground,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(bottom = 4.dp),
-        )
-        DrawBlockCanvas(
-            shapes = shapes,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(260.dp)
-                .border(1.dp, foreground.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                .clip(RoundedCornerShape(12.dp)),
-        )
     }
 }
