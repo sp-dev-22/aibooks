@@ -87,7 +87,8 @@ fun rememberBookProgress(
     LaunchedEffect(books) {
         val result = mutableMapOf<Long, ReadingProgress>()
         for (book in books) {
-            result[book.id] = readingProgressOf(container, book.id)
+            result[book.id] = runCatching { readingProgressOf(container, book.id) }
+                .getOrDefault(ReadingProgress(0f, 0))
         }
         progress = result
     }
@@ -379,7 +380,7 @@ private fun LibraryBookCard(
         }
         if (progress != null && progress.totalChunks > 0) {
             LinearProgressIndicator(
-                progress = { progress.fraction },
+                progress = { progress.fraction.coerceIn(0f, 1f) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 2.dp, end = 2.dp, top = 8.dp),
